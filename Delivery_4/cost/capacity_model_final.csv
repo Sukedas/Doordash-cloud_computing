@@ -1,0 +1,16 @@
+id,name,core_path,d3_avg_tasks,d4_avg_tasks,d3_peak_tasks,d4_peak_tasks,d3_20x_avg_tasks,d4_20x_avg_tasks,d3_20x_peak_tasks,d4_20x_peak_tasks,d3_peak_rho_after_az_loss,d4_peak_rho_after_az_loss
+S-01,API Gateway,True,8,12,13,18,87,111,207,240,1.075,0.806
+S-02,Real-time Gateway,False,12,12,24,24,200,200,417,417,1.087,1.087
+S-03,Identity & Account,True,8,12,8,12,8,12,14,21,0.188,0.094
+S-04,Merchant Catalog,True,8,12,8,12,24,30,65,78,0.99,0.495
+S-05,Search & Discovery,True,8,12,11,15,64,78,150,177,1.17,0.78
+S-06,Order,True,8,12,9,12,44,54,100,120,1.04,0.78
+S-07,Payment,True,8,12,8,12,14,21,40,51,0.623,0.311
+S-08,Merchant Integration,True,8,12,8,12,24,30,60,75,0.936,0.468
+S-09,Dasher,True,8,12,8,12,14,21,31,42,0.472,0.236
+S-10,Location,True,8,12,9,12,54,72,117,138,1.2,0.9
+S-11,Dispatch,True,9,12,17,21,100,120,287,339,1.125,0.75
+S-12,Route & ETA,True,9,12,17,21,93,111,287,339,1.125,0.75
+S-13,Tracking,True,8,12,9,12,34,42,97,117,1.002,0.751
+S-14,Notification,False,4,4,5,5,18,18,50,50,inf,inf
+S-15,Analytics Ingestion,False,4,4,10,10,40,40,138,138,inf,inf

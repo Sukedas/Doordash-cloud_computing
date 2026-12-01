@@ -1,2 +1,18 @@
 # Build intermediates
 */src/*.html
+
+# Prototype build/state and drill scratch files
+Prototype/build/
+prototype/build/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+**/client/outputs.json
+**/evidence/.*
+__pycache__/
+tools/node_modules/
+
+# Lab run artefacts
+**/evidence_bundle.zip
+prototype_upload.zip
+run_all.log

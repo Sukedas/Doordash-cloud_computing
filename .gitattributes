@@ -1,0 +1,10 @@
+# Shell, Python, Terraform and SQL must keep LF line endings (they run on Linux / CloudShell),
+# also inside archives created with git archive (tools/finalize_repo.ps1 -PackPrototype).
+*.sh   text eol=lf
+*.py   text eol=lf
+*.tf   text eol=lf
+*.sql  text eol=lf
+*.yml  text eol=lf
+*.txt  text eol=lf
+*.pdf  binary
+*.png  binary

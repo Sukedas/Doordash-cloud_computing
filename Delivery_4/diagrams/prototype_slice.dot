@@ -1,0 +1,51 @@
+// Delivery 4 - AWS Academy vertical slice (place order) - Team 2
+digraph PrototypeSlice {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=10, nodesep=0.35, ranksep=0.55, pad=0.2, compound=true];
+  node  [fontname="Helvetica", fontsize=9.5, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#2c3440"];
+  edge  [fontname="Helvetica", fontsize=8.5, color="#4a5568", fontcolor="#2d3748", arrowsize=0.7];
+
+  client [label="Test client\nclient/demo_flow.py\nload_test.py · probe.py", shape=box, fillcolor="#fff8e1"];
+
+  subgraph cluster_region {
+    label="AWS Academy Learner Lab · us-east-1"; style="rounded"; color="#3b6ea5"; fontcolor="#1a365d"; fontsize=10;
+
+    apigw [label="Amazon API Gateway\nHTTP API ($default)\nPOST /v1/orders\nGET /v1/orders/{id} · GET /health\nthrottle 100 rps / burst 200", fillcolor="#fde7e5"];
+    worker [label="Lambda merchant-worker\nS-08 Merchant Integration\n(outside VPC, max conc. 5)", fillcolor="#eef7ee"];
+    ddb [label="Amazon DynamoDB\nmerchant-transmissions\nPK order_id · conditional put", shape=cylinder, fillcolor="#f3edf7"];
+    q1 [label="Amazon SQS\nmerchant-orders\nvisibility 30 s", shape=cds, fillcolor="#fff3e0"];
+    dlq1 [label="SQS DLQ\n(5 receives)", shape=cds, fillcolor="#fde7e5"];
+    q2 [label="Amazon SQS\norder-inbox\n(merchant.events)", shape=cds, fillcolor="#fff3e0"];
+    dlq2 [label="SQS DLQ\n(5 receives)", shape=cds, fillcolor="#fde7e5"];
+    eb [label="EventBridge\nrate(1 minute)", fillcolor="#fff8e1"];
+    cw [label="CloudWatch\nlogs · EMF metrics\n12 alarms · dashboard\nSNS alarm topic", fillcolor="#f3f5f8"];
+
+    subgraph cluster_vpc {
+      label="VPC 10.10.0.0/16 · private subnets in 2 AZs (no IGW, no NAT)"; style="rounded,dashed"; color="#2e7d32"; fontcolor="#1b5e20";
+      api [label="Lambda order-api\nS-06 Order Service\nvalidate · quote · authorize (stubs)\n1 ACID transaction", fillcolor="#eef7ee"];
+      cons [label="Lambda order-events\nS-06 state machine\n(max conc. 2)", fillcolor="#eef7ee"];
+      relay [label="Lambda outbox-relay\nS-06 (ADR-05)", fillcolor="#eef7ee"];
+      admin [label="Lambda order-admin\nmigrate · stats · verify", fillcolor="#f3f5f8"];
+      rds [label="Amazon RDS PostgreSQL 16\ndb.t3.micro · encrypted\norders · items · history\nidempotency_keys · OUTBOX\nprocessed_events", shape=cylinder, fillcolor="#f3edf7"];
+      vpce [label="SQS interface\nVPC endpoint", shape=box, fillcolor="#ffffff"];
+    }
+  }
+
+  client -> apigw [label="1 HTTPS +\nIdempotency-Key"];
+  apigw -> api [label="2 AWS_PROXY"];
+  api -> rds [label="3 COMMIT order\n+ outbox row"];
+  api -> vpce [label="4 publish\nOrderCreated"];
+  vpce -> q1;
+  relay -> rds [label="pending rows", style=dashed];
+  relay -> vpce [style=dashed];
+  eb -> relay [style=dashed];
+  q1 -> worker [label="5 poll\n(batch 5)"];
+  q1 -> dlq1 [style=dotted, color="#b3261e"];
+  worker -> ddb [label="6 record\ntransmission"];
+  worker -> q2 [label="7 OrderTransmitted\nMerchantOrderAccepted"];
+  q2 -> cons [label="8 poll"];
+  q2 -> dlq2 [style=dotted, color="#b3261e"];
+  cons -> rds [label="9 CONFIRMED\n(+ OrderConfirmed\nto outbox)"];
+  admin -> rds [style=dashed];
+  client -> apigw [label="10 GET order", style=dashed, constraint=false];
+  {api worker cons relay} -> cw [style=dotted, arrowhead=none, color="#9aa5b1"];
+}

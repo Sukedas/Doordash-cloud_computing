@@ -1,0 +1,11 @@
+tests/test_vertical_slice.py::test_health PASSED                         [ 10%]
+tests/test_vertical_slice.py::test_checkout_creates_order_and_publishes_event PASSED [ 20%]
+tests/test_vertical_slice.py::test_idempotent_replay_and_conflict PASSED [ 30%]
+tests/test_vertical_slice.py::test_validation_and_decline PASSED         [ 40%]
+tests/test_vertical_slice.py::test_crash_after_commit_is_recovered_by_retry_and_relay PASSED [ 50%]
+tests/test_vertical_slice.py::test_full_async_flow_confirmed_and_duplicates PASSED [ 60%]
+tests/test_vertical_slice.py::test_merchant_rejection_cancels_order PASSED [ 70%]
+tests/test_vertical_slice.py::test_worker_failure_reports_partial_batch PASSED [ 80%]
+tests/test_vertical_slice.py::test_database_unavailable_returns_503_and_batch_failures PASSED [ 90%]
+tests/test_vertical_slice.py::test_admin_verify PASSED                   [100%]
+============================== 10 passed in 2.35s ==============================

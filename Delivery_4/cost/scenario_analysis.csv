@@ -1,0 +1,7 @@
+scenario,req_per_hour,d3_tasks,d4_tasks,d3_tasks_available,d4_tasks_available,d3_checkout_path_rho,d4_checkout_path_rho,d3_p95_ms,d4_p95_ms
+Normal load,21.7 M,118,164,118,164,0.678,0.475,1326,1200
+Peak load,51.6 M,164,210,164,210,0.645,0.537,1296,1227
+20x growth (average),434 M,818,960,818,960,0.7,0.594,1350,1258
+20x growth (peak),1.032 B,2060,2342,2060,2342,0.698,0.6,1347,1262
+Instance failure (A) at peak,51.6 M,164,210,163,209,1.075,0.78,saturated,1477
+AZ failure (B) at peak,51.6 M,164,210,88,134,1.125,0.806,saturated,1542

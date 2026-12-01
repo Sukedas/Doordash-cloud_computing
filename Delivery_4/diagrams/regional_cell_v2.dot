@@ -1,0 +1,43 @@
+// Delivery 4 - revised regional cell (one of four active Regions). Orange = changed in Delivery 4.
+digraph RegionalCellV2 {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=10, nodesep=0.3, ranksep=0.32, pad=0.2, newrank=true];
+  node  [fontname="Helvetica", fontsize=9, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#2c3440", width=2.3];
+  edge  [fontname="Helvetica", fontsize=8, color="#4a5568", arrowsize=0.6];
+
+  edge_l [label="Route 53 (latency + health) → CloudFront + WAF → API Gateway\nCloudWatch Synthetics checkout canary, 1 run/min per Region  [D4]", fillcolor="#ffe0b2", color="#e65100", width=6];
+  alb [label="Public ALB / NLB (cross-zone)\nhealth check 5 s × 2 = 10 s detection  [D4: was 10 s × 2]\nliveness /live separate from readiness /ready  [D4]", fillcolor="#ffe0b2", color="#e65100", width=6];
+  edge_l -> alb;
+
+  subgraph cluster_az1 { label="Availability Zone a"; style="rounded,dashed"; color="#2e7d32"; fontcolor="#1b5e20";
+    t1 [label="ECS Fargate core services\nk tasks each  [D4: AZ-balanced]", fillcolor="#ffe0b2", color="#e65100"];
+    r1 [label="RDS primary (writer)", shape=cylinder, fillcolor="#f3edf7"];
+    o1 [label="OpenSearch data node", fillcolor="#f3edf7"];
+    m1 [label="MSK broker · Redis primary", fillcolor="#f3edf7"];
+    t1 -> r1 -> o1 -> m1 [style=invis];
+  }
+  subgraph cluster_az2 { label="Availability Zone b"; style="rounded,dashed"; color="#2e7d32"; fontcolor="#1b5e20";
+    t2 [label="ECS Fargate core services\nk tasks each  [D4]", fillcolor="#ffe0b2", color="#e65100"];
+    r2 [label="RDS synchronous standby\n(Multi-AZ, RPO 0)", shape=cylinder, fillcolor="#f3edf7"];
+    o2 [label="OpenSearch data node", fillcolor="#f3edf7"];
+    m2 [label="MSK broker · Redis replica", fillcolor="#f3edf7"];
+    t2 -> r2 -> o2 -> m2 [style=invis];
+  }
+  subgraph cluster_az3 { label="Availability Zone c"; style="rounded,dashed"; color="#2e7d32"; fontcolor="#1b5e20";
+    t3 [label="ECS Fargate core services\nk tasks each  [D4]", fillcolor="#ffe0b2", color="#e65100"];
+    r3 [label="RDS read replica\n(Order, Catalog)", shape=cylinder, fillcolor="#f3edf7"];
+    o3 [label="OpenSearch 3rd data node\nzone awareness = 3  [D4]", fillcolor="#ffe0b2", color="#e65100"];
+    m3 [label="MSK broker", fillcolor="#f3edf7"];
+    t3 -> r3 -> o3 -> m3 [style=invis];
+  }
+
+  proxy [label="RDS Proxy in front of all six PostgreSQL clusters  [D4: D3 had Order/Payment only]\nkeeps application connections through failover · bypasses DNS caching", fillcolor="#ffe0b2", color="#e65100", width=6];
+  regional [label="Regional services, multi-AZ by construction:\nDynamoDB · SQS (+ DLQ alarms and redrive runbook [D4]) · SNS · EventBridge · S3 · Timestream", fillcolor="#f3f5f8", width=6];
+
+  alb -> t1; alb -> t2; alb -> t3;
+  {rank=same; t1; t2; t3;}
+  {rank=same; r1; r2; r3;}
+  m1 -> proxy [style=invis]; m2 -> proxy [style=invis]; m3 -> proxy [style=invis];
+  proxy -> regional [style=invis];
+  r1 -> r2 [label="sync", style=dashed, dir=both, constraint=false];
+  r2 -> r3 [label="async from writer", style=dotted, constraint=false];
+}

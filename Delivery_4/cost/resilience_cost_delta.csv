@@ -1,0 +1,6 @@
+item,initial_monthly_usd,growth_monthly_usd,status
+Static stability + 3-task floor (ECS Fargate),1522.69,6813.83,added in D4
+RDS Proxy on every RDS writer,525.6,8409.6,added in D4
+Third OpenSearch data node per Region (3-AZ),373.76,373.76,added in D4
+Synthetics checkout canary + 40 alarms,214.24,214.24,added in D4
+RDS Multi-AZ premium vs Single-AZ (already in D3),3083.52,49336.32,kept

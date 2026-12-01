@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars to override defaults (optional).
+# region                 = "us-east-1"
+# db_multi_az            = true      # only if your Learner Lab allows Multi-AZ RDS
+# db_backup_retention_days = 0       # if the lab rejects automated backups
+# enable_api_access_logs = true
+# alarm_email            = "you@udistrital.edu.co"
