@@ -1,0 +1,45 @@
+// Final Delivery - final software architecture (Delivery 2 + Delivery 4 revisions). Orange = revised in Delivery 4.
+digraph FinalServices {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=10, nodesep=0.22, ranksep=0.42, pad=0.15, newrank=true, compound=true];
+  node  [fontname="Helvetica", fontsize=8.5, shape=box, style="rounded,filled", color="#2c3440", fillcolor="#ffffff", width=1.55, height=0.5];
+  edge  [fontname="Helvetica", fontsize=7.5, color="#4a5568", fontcolor="#2d3748", arrowsize=0.6];
+
+  clients [label="Consumer · Merchant · Dasher · Support apps\nretry contract: same Idempotency-Key, backoff 0.5–8 s, ≤ 4 min  [D4]", shape=box, fillcolor="#fff8e1", width=6.6];
+
+  subgraph cluster_edge { label="Edge"; style="rounded"; color="#3b6ea5"; fontcolor="#1a365d";
+    s01 [label="S-01 API Gateway\nno retry of non-idempotent calls\n503 + Retry-After  [D4]", fillcolor="#ffe0b2", color="#e65100"];
+    s02 [label="S-02 Real-time Gateway\nWebSocket push · polling fallback"];
+  }
+  subgraph cluster_commerce { label="Commerce & merchant"; style="rounded"; color="#3b6ea5"; fontcolor="#1a365d";
+    s03 [label="S-03 Identity\n& Account"];
+    s04 [label="S-04 Merchant\nCatalog"];
+    s05 [label="S-05 Search\n& Discovery (CQRS)"];
+    s06 [label="S-06 Order\nsaga orchestrator · outbox\nuuid5(key) ids · fail-fast  [D4]", fillcolor="#ffe0b2", color="#e65100"];
+    s07 [label="S-07 Payment\nidempotent authorize\norphan-auth sweeper  [D4]", fillcolor="#ffe0b2", color="#e65100"];
+    s08 [label="S-08 Merchant Integration\nper-merchant queues · token bucket\nconditional put · DLQ redrive  [D4]", fillcolor="#ffe0b2", color="#e65100"];
+  }
+  subgraph cluster_logistics { label="Logistics"; style="rounded"; color="#3b6ea5"; fontcolor="#1a365d";
+    s09 [label="S-09 Dasher"];
+    s10 [label="S-10 Location\n10,000 writes/s"];
+    s11 [label="S-11 Dispatch\nzone partitions · CAS"];
+    s12 [label="S-12 Route & ETA"];
+    s13 [label="S-13 Tracking (view)\nsurvives order-DB outage  [D4]", fillcolor="#ffe0b2", color="#e65100"];
+  }
+  subgraph cluster_engage { label="Engagement & data (off the critical path)"; style="rounded"; color="#3b6ea5"; fontcolor="#1a365d";
+    s14 [label="S-14 Notification"];
+    s15 [label="S-15 Analytics\nIngestion"];
+  }
+  bus [label="Durable event backbone — order · payment · merchant · catalog · dasher · location · dispatch · eta · account events\nat-least-once, may arrive out of order → idempotent + state-machine-safe consumers  [D4]", shape=box, fillcolor="#f3edf7", width=6.6];
+
+  clients -> s01 [label="REST/HTTPS"];
+  clients -> s02 [label="WebSocket"];
+  s01 -> s03; s01 -> s05; s01 -> s06; s01 -> s09;
+  s06 -> s04 [label="C3 ValidateCart"];
+  s06 -> s12 [label="C4 QuoteWindow", constraint=false];
+  s06 -> s07 [label="C5 Authorize\n(DB check first [D4])"];
+  s11 -> s10 [label="C8"]; s11 -> s09 [label="C9 CAS"]; s11 -> s12 [label="C7"];
+  s13 -> s02 [label="C11 push", style=dashed, constraint=false];
+
+  {s06 s07 s08 s04 s09 s10 s11 s12 s13} -> bus [style=dashed, color="#7b5ea7", arrowhead=none];
+  bus -> {s14 s15} [style=dashed, color="#7b5ea7"];
+}

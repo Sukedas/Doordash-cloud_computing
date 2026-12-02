@@ -91,3 +91,14 @@ figcaption { font-size: 8.8pt; color: var(--muted); margin-top: 4px; }
 .refs li { font-size: 9pt; margin-bottom: 0.35em; }
 td:first-child { white-space: nowrap; }
 figure.wide img { max-height: 9in; }
+
+/* Final Delivery: 7-column service catalog with a wide notes column */
+.wide-notes table { font-size: 8pt; table-layout: fixed; }
+.wide-notes th:nth-child(1) { width: 14%; }
+.wide-notes th:nth-child(2) { width: 15%; }
+.wide-notes th:nth-child(3) { width: 14%; }
+.wide-notes th:nth-child(4) { width: 9%; }
+.wide-notes th:nth-child(5) { width: 12%; }
+.wide-notes th:nth-child(6) { width: 11%; }
+.wide-notes th:nth-child(7) { width: 25%; }
+.wide-notes td { overflow-wrap: anywhere; white-space: normal !important; }

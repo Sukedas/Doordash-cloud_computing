@@ -18,7 +18,7 @@
 
 .EXAMPLE
   .\tools\finalize_repo.ps1 -Release -Push
-    Rebuilds the Delivery 3 and 4 PDFs, commits, creates the tag v1.0-final and pushes.
+    Rebuilds the Delivery 3, Delivery 4 and Final Delivery PDFs, commits, creates the tag v1.0-final and pushes.
 #>
 param(
   [switch]$Layout,
@@ -129,22 +129,22 @@ if ($Release) {
   $shots = @(Get-ChildItem (Join-Path $ev 'screenshots') -Include *.png, *.jpg -Recurse -ErrorAction SilentlyContinue)
   Write-Host "  screenshots found: $($shots.Count)"
 
-  Write-Step "Building the Delivery 3 and Delivery 4 PDFs"
+  Write-Step "Building the Delivery 3, Delivery 4 and Final Delivery PDFs"
   if (-not (Test-Path 'tools\node_modules')) { & npm --prefix tools install; if ($LASTEXITCODE) { throw 'npm install failed' } }
-  & npm --prefix tools run build -- delivery_3 delivery_4
+  & npm --prefix tools run build -- delivery_3 delivery_4 final
   if ($LASTEXITCODE -ne 0) { throw 'PDF build failed (set CHROME_PATH if Edge/Chrome is not found)' }
 
   Write-Step "Committing and tagging v1.0-final"
   Invoke-Git add -A
   & git diff --cached --quiet
-  if ($LASTEXITCODE -ne 0) { Invoke-Git commit -m "Delivery 4: AWS Academy evidence and final PDF" }
+  if ($LASTEXITCODE -ne 0) { Invoke-Git commit -m "Final Delivery: AWS Academy evidence and final PDFs" }
   & git rev-parse -q --verify 'refs/tags/v1.0-final' | Out-Null
   if ($LASTEXITCODE -eq 0) { throw 'Tag v1.0-final already exists. Delete it first: git tag -d v1.0-final (and git push origin :refs/tags/v1.0-final)' }
   Invoke-Git tag -a v1.0-final -m "Cloud Computing 2026-III - Team 2 DoorDash - final delivery"
   if ($Push) {
     Invoke-Git push origin HEAD
     Invoke-Git push origin v1.0-final
-    Write-Host "Pushed. Submit group2_delivery4.pdf and the repository link with tag v1.0-final." -ForegroundColor Green
+    Write-Host "Pushed. Submit final_delivery\group2_final_delivery.pdf (+ paper, poster, presentation), delivery_4\group2_delivery4.pdf and the repository link with tag v1.0-final." -ForegroundColor Green
   } else {
     Write-Host "Tag created locally. Push with: git push origin HEAD; git push origin v1.0-final" -ForegroundColor Green
   }

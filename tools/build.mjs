@@ -3,7 +3,7 @@
 //   2. Converts the Markdown report (src/*.md) to a styled HTML page.
 //   3. Prints the HTML to PDF with a headless Chromium-based browser (Edge or Chrome).
 //
-// Usage:  cd tools && npm install && npm run build [-- delivery_1|delivery_2]
+// Usage:  cd tools && npm install && npm run build [-- delivery_1|delivery_2|delivery_3|delivery_4|final]
 
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join, resolve, basename, relative } from "node:path";
@@ -17,28 +17,34 @@ const root = resolve(here, "..");
 
 const DOCS = {
   delivery_1: {
-    src: "Delivery_1/src/group2_delivery1.md",
-    out: "Delivery_1/group2_delivery1.pdf",
-    diagrams: "Delivery_1/diagrams",
+    src: "delivery_1/src/group2_delivery1.md",
+    out: "delivery_1/group2_delivery1.pdf",
+    diagrams: "delivery_1/diagrams",
     footer: "Team 2 · DoorDash · Delivery 1 — Requirements & Workload Model",
   },
   delivery_2: {
-    src: "Delivery_2/src/group2_delivery2.md",
-    out: "Delivery_2/group2_delivery2.pdf",
-    diagrams: "Delivery_2/diagrams",
+    src: "delivery_2/src/group2_delivery2.md",
+    out: "delivery_2/group2_delivery2.pdf",
+    diagrams: "delivery_2/diagrams",
     footer: "Team 2 · DoorDash · Delivery 2 — Software Architecture",
   },
   delivery_3: {
-    src: "Delivery_3/src/group2_delivery3.md",
-    out: "Delivery_3/group2_delivery3.pdf",
-    diagrams: "Delivery_3/diagrams",
+    src: "delivery_3/src/group2_delivery3.md",
+    out: "delivery_3/group2_delivery3.pdf",
+    diagrams: "delivery_3/diagrams",
     footer: "Team 2 · DoorDash · Delivery 3 — Cloud Architecture & Scalability",
   },
   delivery_4: {
-    src: "Delivery_4/src/group2_delivery4.md",
-    out: "Delivery_4/group2_delivery4.pdf",
-    diagrams: "Delivery_4/diagrams",
+    src: "delivery_4/src/group2_delivery4.md",
+    out: "delivery_4/group2_delivery4.pdf",
+    diagrams: "delivery_4/diagrams",
     footer: "Team 2 · DoorDash · Delivery 4 — Prototype, Resilience & Final Architecture",
+  },
+  final: {
+    src: "final_delivery/src/report/group2_final_delivery.md",
+    out: "final_delivery/group2_final_delivery.pdf",
+    diagrams: "final_delivery/diagrams",
+    footer: "Team 2 · DoorDash · Final Delivery — Final Integrated Project Report",
   },
 };
 
@@ -61,7 +67,7 @@ function expandIncludes(md, baseDir) {
     const dir = join(baseDir, rel);
     const shots = existsSync(dir) ? readdirSync(dir).filter((f) => /\.(png|jpe?g)$/i.test(f)).sort() : [];
     if (!shots.length) {
-      return `> **Screenshots pending:** add PNG files to \`${rel.replace(/^\.\.\//, "")}\` and rebuild this PDF.`;
+      return `> **Screenshots pending:** add PNG files to \`${rel.replace(/^(\.\.\/)+/, "")}\` and rebuild this PDF.`;
     }
     return shots
       .map((f) => `![Screenshot — ${f.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ")}](${rel}/${f})`)
@@ -70,7 +76,7 @@ function expandIncludes(md, baseDir) {
   return md.replace(/<!--\s*INCLUDE\s+(\S+)\s*-->/g, (_, rel) => {
     const file = join(baseDir, rel);
     if (existsSync(file)) return readFileSync(file, "utf8").trim();
-    return `> **Evidence pending:** \`${rel.replace(/^\.\.\//, "")}\` has not been generated yet. Run the prototype scripts (see \`prototype/README.md\`) and rebuild this PDF.`;
+    return `> **Evidence pending:** \`${rel.replace(/^(\.\.\/)+/, "")}\` has not been generated yet. Run the prototype scripts (see \`prototype/README.md\`) and rebuild this PDF.`;
   });
 }
 

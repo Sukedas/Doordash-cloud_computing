@@ -1,0 +1,19 @@
+// Final Delivery - the four-delivery arc of the project (Team 2, DoorDash)
+digraph ProjectArc {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=10, nodesep=0.25, ranksep=0.35, pad=0.15];
+  node  [fontname="Helvetica", fontsize=9, shape=box, style="rounded,filled", color="#2c3440", fillcolor="#ffffff", width=1.9];
+  edge  [fontname="Helvetica", color="#b3261e", penwidth=1.6, arrowsize=0.8];
+
+  d1 [label=<<b>Delivery 1</b><br/><i>What must it do?</i><br/><font point-size="8">10 use cases · FR-01–12 · NFR-01–19<br/>21.7 M / 51.6 M req/h<br/>75,000 orders/h · 99.9 % · RPO 0</font>>, fillcolor="#f3f5f8"];
+  d2 [label=<<b>Delivery 2</b><br/><i>How is the software built?</i><br/><font point-size="8">15 services · polyglot data<br/>saga + outbox · CQRS<br/>C1–C12 sync · E1–E9 async · ADR-01–10</font>>, fillcolor="#f3f5f8"];
+  d3 [label=<<b>Delivery 3</b><br/><i>How does it run on AWS?</i><br/><font point-size="8">4 active Regions × 3 AZs<br/>ECS Fargate 118 / 164 tasks<br/>20×: 434 M req/h · $64.8 k → $1.11 M</font>>, fillcolor="#f3f5f8"];
+  d4 [label=<<b>Delivery 4</b><br/><i>Does the design hold?</i><br/><font point-size="8">AWS Academy vertical slice<br/>failure scenarios A / B / C<br/>ADR-11–18 · $67.4 k → $1.12 M</font>>, fillcolor="#f3f5f8"];
+  fin [label=<<b>Final Delivery</b><br/><i>Integrated, validated, defended</i><br/><font point-size="8">final architecture + traceability<br/>report · paper · poster · talk<br/>repository tag v1.0-final</font>>, fillcolor="#ffe0b2", color="#e65100"];
+
+  d1 -> d2 [label=" requirements ", fontsize=7.5, fontcolor="#5b6573"];
+  d2 -> d3 [label=" services & data ", fontsize=7.5, fontcolor="#5b6573"];
+  d3 -> d4 [label=" deployment plan ", fontsize=7.5, fontcolor="#5b6573"];
+  d4 -> fin [label=" evidence & revisions ", fontsize=7.5, fontcolor="#5b6573"];
+  d4 -> d2 [label="revised services, data, ADRs", style=dashed, color="#e65100", fontsize=7.5, fontcolor="#e65100", constraint=false];
+  d4 -> d3 [label="revised sizing, network, data", style=dashed, color="#e65100", fontsize=7.5, fontcolor="#e65100", constraint=false];
+}

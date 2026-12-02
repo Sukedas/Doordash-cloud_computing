@@ -1,0 +1,398 @@
+% Team 2 - DoorDash - Final presentation ($\approx$15 min, 18 slides). Build: latexmk -pdf group2_presentation.tex
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\graphicspath{{../paper/figures/}}
+
+\definecolor{ink}{HTML}{1D232B}
+\definecolor{accent}{HTML}{B3261E}
+\definecolor{muted}{HTML}{5B6573}
+\definecolor{band}{HTML}{F3F5F8}
+\definecolor{orangeD}{HTML}{E65100}
+
+\usetheme{default}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{frametitle}{fg=accent}
+\setbeamercolor{title}{fg=ink}
+\setbeamercolor{structure}{fg=accent}
+\setbeamercolor{itemize item}{fg=accent}
+\setbeamercolor{block title}{fg=white,bg=accent}
+\setbeamercolor{block body}{fg=ink,bg=band}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\gdef\presenter{}
+\setbeamertemplate{footline}{%
+  \hbox to \paperwidth{\hspace{1em}{\color{muted}\scriptsize Team 2 · DoorDash · Cloud Computing 2026-III · Final Delivery}\hfill{\color{accent}\scriptsize\bfseries\presenter}\hspace{1.5em}{\color{muted}\scriptsize\insertframenumber/\inserttotalframenumber}\hspace{1em}}\vspace{0.6em}}
+\setbeamertemplate{frametitle}{\vspace{0.4em}\insertframetitle\par\vspace{-0.2em}{\color{accent}\rule{2.2cm}{2pt}}}
+
+\newcommand{\bignum}[2]{\begin{minipage}[t]{0.24\linewidth}\centering{\color{accent}\Huge\bfseries #1}\\[0.3em]{\footnotesize #2}\end{minipage}}
+\newcommand{\who}[1]{\gdef\presenter{Presenter: #1}}
+
+\title{Does the Design Hold?}
+\subtitle{A cloud-native food delivery platform — from requirements to a validated, resilience-tested architecture}
+\author{Team 2 · DoorDash\\[0.3em]\small Daniel F. Barrera Suárez · Jaider C. Carvajal Marín · Nelson D. Posso Suárez\\\small Edward J. García Gaitán · Julián D. Cabrera Barragán}
+\institute{\small Cloud Computing 2026-III · Universidad Distrital Francisco José de Caldas · Prof. Carlos Andrés Sierra}
+\date{December 2026}
+
+\begin{document}
+
+% 1
+\begin{frame}[plain]
+\vspace{1.2em}
+{\color{accent}\rule{3cm}{4pt}}\\[0.8em]
+{\Huge\bfseries Does the Design Hold?}\\[0.5em]
+{\large\color{muted} A cloud-native food delivery platform — from requirements\\to a validated, resilience-tested architecture}\\[1.6em]
+\textbf{Team 2 · DoorDash}\\[0.2em]
+\small Daniel F. Barrera Suárez · Jaider C. Carvajal Marín · Nelson D. Posso Suárez\\
+Edward J. García Gaitán · Julián D. Cabrera Barragán\\[1.2em]
+{\color{muted}\footnotesize Cloud Computing 2026-III · Universidad Distrital Francisco José de Caldas · Prof. Carlos Andrés Sierra}
+\end{frame}
+
+% 2
+\begin{frame}{The problem: every order is a distributed state machine \who{Daniel}}
+\begin{columns}[T]
+\column{0.55\textwidth}
+\begin{itemize}\setlength\itemsep{0.5em}
+\item Three-sided marketplace: \textbf{consumers, merchants, Dashers} + payment processor
+\item One order $\approx$ \textbf{40 minutes}, $\approx$10 states, 4 parties that can be slow, offline or cancel
+\item \textbf{Peaked demand}: dinner hour = 2.9$\times$ the average
+\item \textbf{Telemetry dominates}: GPS every 5 s = 73 \% of requests
+\item \textbf{External limits}: merchant POS $\approx$300 req/min, processors, maps
+\end{itemize}
+\column{0.42\textwidth}
+\begin{block}{DoorDash 2025 (public data)}
+\small 3.17 B orders · 56 M+ monthly users · 1 M+ merchants · 40+ countries · +23 \%/year
+\end{block}
+\vspace{0.5em}
+\begin{block}{Assignment design point}
+\small 50,000 concurrent orders · 1,000+ restaurants · 99.9 \% availability · eventual consistency for status · delivery-window SLAs
+\end{block}
+\end{columns}
+\end{frame}
+
+% 3
+\begin{frame}{Requirements (Delivery 1) \who{Daniel}}
+\begin{columns}[T]
+\column{0.48\textwidth}
+\textbf{12 functional requirements}\\[0.3em]
+\footnotesize
+\begin{tabular}{@{}lp{0.78\linewidth}@{}}
+FR-04 & Idempotent checkout, re-validated prices\\
+FR-05 & Order state machine + immutable history\\
+FR-06 & Rate-limited, de-duplicated merchant transmission\\
+FR-07 & Authorize / capture / refund at most once\\
+FR-09 & Dispatch, batching, 45 s re-offer\\
+FR-11 & Live location $\le$ 5 s\\
+\end{tabular}
+\column{0.48\textwidth}
+\textbf{19 non-functional requirements}\\[0.3em]
+\footnotesize
+\begin{tabular}{@{}lp{0.70\linewidth}@{}}
+NFR-07 & Checkout \textbf{p95 < 1.5 s}\\
+NFR-11 & \textbf{99.9 \%} core path = 43.8 min/month\\
+NFR-12 & \textbf{RPO = 0} orders \& payments; DC loss $\le$ 15 min\\
+NFR-13 & Status converges $\le$ 5 s; payments strongly consistent\\
+NFR-15 & Merchant rate limits 100 \%\\
+NFR-18/19 & US, CA, MX, CO, CL; data residency\\
+\end{tabular}
+\end{columns}
+\end{frame}
+
+% 4
+\begin{frame}{Workload model \who{Daniel}}
+\centering
+\bignum{21.7 M}{requests/hour\\average}\hfill\bignum{51.6 M}{requests/hour\\at peak}\hfill\bignum{75,000}{new orders/hour\\(Little's Law)}\hfill\bignum{185 k}{concurrent users\\at peak}\\[1.5em]
+\small
+\begin{tabular}{lrrr}
+\toprule
+ & Average & Peak & 20$\times$ growth\\
+\midrule
+Requests/second & 6,028 & 14,333 & 120,556 avg · 286,667 peak\\
+GPS reports/hour & 16.3 M & 36 M & 720 M\\
+Concurrent orders & 17,400 & 50,000 & 1.0 M\\
+Data & 8.5 TB launch & 54 TB/year & 1.08 PB/year\\
+\bottomrule
+\end{tabular}\\[0.8em]
+\footnotesize\color{muted} $L = \lambda W$: 50,000 orders in flight ÷ 40 min = 75,000 orders/h · read/write 90/10 transactional, 27/73 with telemetry
+\end{frame}
+
+% 5
+\begin{frame}{Software architecture: 15 services, events by default \who{Jaider}}
+\centering
+\includegraphics[height=0.70\textheight]{final_service_architecture.pdf}\\
+\footnotesize\color{muted} Only 3 synchronous calls on checkout: ValidateCart 50 ms · QuoteWindow 100 ms · Authorize 1 s. Orange = revised after the prototype.
+\end{frame}
+
+% 6
+\begin{frame}{Consistency without distributed transactions \who{Jaider}}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\begin{block}{One local ACID transaction in S-06}
+\small idempotency key + order + items + state history + \textbf{outbox row}
+\end{block}
+\vspace{0.4em}
+\begin{block}{Orchestrated saga}
+\small create $\rightarrow$ authorize (sync) $\rightarrow$ transmit $\rightarrow$ confirm $\rightarrow$ dispatch\\
+compensation: void, cancel, release, notify
+\end{block}
+\column{0.47\textwidth}
+\begin{itemize}\setlength\itemsep{0.4em}\small
+\item \textbf{Outbox} + immediate publish + relay every minute
+\item \textbf{Idempotency keys}: order id = uuid5(key); payment intent from the key
+\item \textbf{Deterministic event ids} $\Rightarrow$ redelivery is harmless
+\item Consumers \textbf{idempotent and state-machine safe} (duplicates, reordering)
+\item \textbf{CQRS}: search and tracking read models
+\item Assignment by \textbf{compare-and-set} (no order to two Dashers)
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% 7
+\begin{frame}{18 Architecture Decision Records \who{Jaider}}
+\begin{columns}[T]
+\column{0.49\textwidth}
+\footnotesize\textbf{Delivery 2}\\[0.2em]
+\begin{tabular}{@{}lp{0.82\linewidth}@{}}
+01 & Microservices by bounded context\\
+02 & Event-driven order lifecycle\\
+03 & Orchestrated saga\\
+04 & Polyglot stores (relational for money)\\
+05 & Transactional outbox\\
+06 & CQRS read models\\
+07 & Dedicated Location service\\
+08 & Sync authorize, async capture\\
+09 & Per-merchant queues + token bucket\\
+10 & Push with polling fallback\\
+\end{tabular}
+\column{0.49\textwidth}
+\footnotesize\textbf{Delivery 4 — from building and breaking it}\\[0.2em]
+\begin{tabular}{@{}lp{0.82\linewidth}@{}}
+11 & Serverless slice on AWS Academy\\
+12 & Mandatory idempotency keys, deterministic ids\\
+13 & Outbox: publish + scheduled relay\\
+14 & Fail fast (503 + Retry-After), client retry\\
+15 & \textbf{AZ-balanced static stability}\\
+16 & Liveness $\neq$ readiness; breakers\\
+17 & \textbf{RDS Proxy everywhere}; Aurora deferred\\
+18 & Partial batch failures, DLQ, redrive\\
+\end{tabular}
+\end{columns}
+\end{frame}
+
+% 8
+\begin{frame}{Cloud architecture: four active Regions \who{Nelson}}
+\centering
+\includegraphics[height=0.66\textheight]{final_global_architecture.pdf}\\
+\footnotesize\color{muted} Each Region is an independent 3-AZ cell; Route 53 latency + health routing; no synchronous cross-Region call (NFR-18/19)
+\end{frame}
+
+% 9
+\begin{frame}{Regional cell and static stability \who{Nelson}}
+\begin{columns}[T]
+\column{0.46\textwidth}
+\centering\includegraphics[height=0.74\textheight]{regional_cell_v2.pdf}
+\column{0.52\textwidth}
+\small
+\begin{itemize}\setlength\itemsep{0.35em}
+\item ECS Fargate for all 15 services; RDS PostgreSQL Multi-AZ; DynamoDB; ElastiCache; OpenSearch; MSK; SQS/SNS; EventBridge
+\item Delivery 3: 70 \% target, \textbf{floor 2 per Region} $\Rightarrow$ after an AZ loss 7 core services at $\rho$ 1.00 – 1.20
+\item Final (ADR-15): \textbf{$k$ tasks in each AZ}, $\le$ 90 \% after losing one AZ
+\end{itemize}
+\vspace{0.3em}
+\begin{tabular}{lrr}
+\toprule
+Fargate tasks & D3 & Final\\
+\midrule
+Average / peak & 118 / 164 & \textbf{164 / 210}\\
+20$\times$ avg / peak & 818 / 2,060 & \textbf{960 / 2,342}\\
+\bottomrule
+\end{tabular}
+\end{columns}
+\end{frame}
+
+% 10
+\begin{frame}{Growing 20$\times$: what does not scale by adding tasks \who{Nelson}}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\begin{itemize}\setlength\itemsep{0.5em}
+\item 21.7 M $\rightarrow$ \textbf{434 M req/h} average (1.03 B at peak)
+\item Compute: horizontal, 164 $\rightarrow$ 960 average tasks
+\item 1.5 M orders/h · 720 M GPS reports/h · 3.7 M users
+\end{itemize}
+\column{0.47\textwidth}
+\begin{block}{Hard limits and the plan}
+\small
+\textbf{RDS single writer} $\rightarrow$ shard by \texttt{order\_id}/\texttt{intent\_id} (24 $\rightarrow$ 96 clusters)\\[0.3em]
+\textbf{Connections} $\rightarrow$ RDS Proxy\\[0.3em]
+\textbf{DynamoDB hot keys} $\rightarrow$ partition-key salting\\[0.3em]
+\textbf{Broker/network quotas} $\rightarrow$ MSK partitions $\times$20, quota increases, VPC endpoints
+\end{block}
+\end{columns}
+\end{frame}
+
+% 11
+\begin{frame}{Prototype: the place-order vertical slice \who{Edward}}
+\centering
+\includegraphics[width=0.98\textwidth]{prototype_slice.pdf}\\[0.2em]
+\footnotesize\color{muted} AWS Academy Learner Lab · us-east-1 · Terraform + \texttt{setup.sh} · $\approx$\$0.05/hour · \texttt{run\_all.sh} = setup $\rightarrow$ demo $\rightarrow$ load test $\rightarrow$ drills $\rightarrow$ evidence $\rightarrow$ teardown
+\end{frame}
+
+% 12
+\begin{frame}{Implementation decisions and automated tests \who{Edward}}
+\begin{columns}[T]
+\column{0.47\textwidth}
+\small
+\textbf{Why the slice looks like this}
+\begin{itemize}\setlength\itemsep{0.3em}
+\item Lambda, not Fargate: no role creation, short sessions (ADR-11)
+\item Terraform, not CDK: \texttt{LabRole} only
+\item SQS inbox for \texttt{merchant.events}: same at-least-once semantics as MSK
+\item \textbf{DB check before Authorize} (finding F2)
+\item API: 201 · replay · 400 · 402 · 409 · \textbf{503 + Retry-After}
+\end{itemize}
+\column{0.5\textwidth}
+\begin{block}{10 / 10 tests pass (PostgreSQL 16 + moto, CI)}
+\footnotesize
+\begin{itemize}
+\item idempotent replay and 409 conflict
+\item decline $\Rightarrow$ no order without authorization
+\item crash after commit $\Rightarrow$ retry + relay, \textbf{0 duplicate intents}
+\item events duplicated \textbf{and reversed} $\Rightarrow$ correct history
+\item merchant rejects $\Rightarrow$ CANCELLED + VOID
+\item DB down $\Rightarrow$ 503, liveness still 200
+\end{itemize}
+\end{block}
+\end{columns}
+\end{frame}
+
+% 13
+\begin{frame}{Evidence from AWS Academy \who{Edward}}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\small
+\textbf{End-to-end flow} (\texttt{demo\_flow.py})\\
+POST /v1/orders $\rightarrow$ 201 $\rightarrow$ SQS $\rightarrow$ worker $\rightarrow$ DynamoDB $\rightarrow$ CONFIRMED in GET /v1/orders/\{id\}\\[0.6em]
+\textbf{Load test} (\texttt{load\_test.py}): p50 / p95 / p99 of the slice — \textit{see report §7.2}\\[0.6em]
+\textbf{Local emulation, DB stopped 30 s:}\\ \textbf{61 / 61} rejected checkouts recovered with their original keys, \textbf{0} duplicate payment intents
+\column{0.47\textwidth}
+\begin{block}{Show live or from screenshots}
+\footnotesize
+API Gateway routes · Lambda functions · RDS instance · SQS queues + DLQ · DynamoDB items · CloudWatch dashboard and alarms · probe output of Scenario C
+\end{block}
+\vspace{0.3em}
+{\footnotesize\color{muted} Replace this slide's placeholders with the measured values from \texttt{delivery\_4/evidence/02\_load\_test.md} and \texttt{05\_scenario\_c.md}.}
+\end{columns}
+\end{frame}
+
+% 14
+\begin{frame}{Resilience: three failure scenarios at peak \who{Julián}}
+\footnotesize
+\begin{tabular}{@{}p{0.11\textwidth}p{0.27\textwidth}p{0.27\textwidth}p{0.27\textwidth}@{}}
+\toprule
+ & \textbf{A} — one instance & \textbf{B} — one Availability Zone & \textbf{C} — database 2–5 min\\
+\midrule
+Detection & ALB \texttt{/live} 5 s $\times$ 2 = \textbf{10 s} & ALB 10 s; RDS detects automatically & 3 s timeout; breaker after 5 failures\\
+Failover & ALB stops routing & ALB, RDS standby, Redis, MSK, ECS — all automatic & Multi-AZ promotion; Proxy keeps connections\\
+Recovery & ECS replaces task, \textbf{$\approx$2 min} & writes back in \textbf{$\approx$40 s}; tasks 1–5 min & failover \textbf{$\approx$40 s}; partition = its duration\\
+Data loss & \textbf{0} & \textbf{0} (cache $\approx$1 s, rebuildable) & \textbf{0} — 503, never queued\\
+Users & $\approx$31 checkouts retried once & one Region: p95 1.54 s $\approx$5 min & checkout paused; browse, tracking work\\
+Drill & crash/hang injection, DLQ redrive & functions moved out of the AZ + DB failover & reboot + revoked SG rule, then verify\\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+% 15
+\begin{frame}{Final quantitative analysis and error budget \who{Julián}}
+\begin{columns}[T]
+\column{0.44\textwidth}
+\scriptsize\setlength\tabcolsep{3pt}
+\begin{tabular}{lrrr}
+\toprule
+Scenario & Tasks & max $\rho$ & p95\\
+\midrule
+Normal (21.7 M/h) & 164 & 0.475 & 1.20 s\\
+Peak (51.6 M/h) & 210 & 0.537 & 1.23 s\\
+20$\times$ avg (434 M/h) & 960 & 0.594 & 1.26 s\\
+20$\times$ peak (1.03 B/h) & 2,342 & 0.600 & 1.26 s\\
+A instance & 209 & 0.780 & 1.48 s\\
+B AZ & 134 & 0.806 & \textbf{1.54 s}\\
+C database & 210 & — & 503 $\rightarrow$ retry\\
+\bottomrule
+\end{tabular}\\[0.3em]
+{\scriptsize\color{muted} p95 = 1,000 ms authorize + 200 ms $\cdot$ (1 – 0.475)/(1 – $\rho$)}
+\column{0.54\textwidth}
+\includegraphics[width=\linewidth]{chart_error_budget.pdf}\\
+\small\centering Expected downtime: \textbf{17.8 $\rightarrow$ 4.4 min/month} (10 \% of 43.8)
+\end{columns}
+\end{frame}
+
+% 16
+\begin{frame}{Final cost \who{Nelson}}
+\begin{columns}[T]
+\column{0.47\textwidth}
+\footnotesize\setlength\tabcolsep{4pt}
+\begin{tabular}{lrr}
+\toprule
+\$/month (on-demand) & Initial & 20$\times$\\
+\midrule
+Compute (Fargate) & 6,395 & 56,554\\
+Databases & 31,660 & 568,156\\
+Messaging & 8,707 & 144,710\\
+Monitoring & 12,232 & 240,570\\
+Cache, S3, network, security & 8,443 & 111,654\\
+\midrule
+\textbf{Total} & \textbf{67,437} & \textbf{1,121,644}\\
+\bottomrule
+\end{tabular}
+\column{0.50\textwidth}
+\begin{block}{Cost of resilience}
+\footnotesize
+Static stability +1,523 · RDS Proxy +526 · 3rd OpenSearch node +374 · canary + alarms +214\\[0.3em]
+= \textbf{+\$2,636 (+4.1 \%)} initial · \textbf{+\$15,810 (+1.4 \%)} at 20$\times$\\[0.3em]
+Multi-AZ RDS (kept): \$3,084 / \$49,336 — \textbf{mandatory} for RPO 0\\[0.3em]
+Best ratio: \textbf{RDS Proxy} saves $\approx$8 min/month for \$526
+\end{block}
+\end{columns}
+\end{frame}
+
+% 17
+\begin{frame}{Lessons learned: what the prototype revealed \who{Julián}}
+\footnotesize
+\begin{tabular}{@{}lp{0.42\textwidth}p{0.42\textwidth}@{}}
+\toprule
+ & Finding & Change\\
+\midrule
+F1 & Outbox rows stranded after a crash & publish + scheduled relay (ADR-13)\\
+F2 & Orphan authorizations if the commit fails & DB check first, idempotent authorize, sweeper\\
+F3 & Events arrive duplicated and reversed & state-machine-safe consumers\\
+F4 & DB-aware health checks cascade into total outage & liveness $\neq$ readiness (ADR-16)\\
+F5 & ``2 tasks per Region'' is not HA across 3 AZs & AZ-balanced static stability (ADR-15)\\
+F6 & Retries create duplicates & deterministic ids (ADR-12)\\
+F7 & Lab constraints shape the prototype & Lambda + Terraform; Multi-AZ gap made concrete\\
+F8 & Small modelling errors propagate & scripted models regenerate every table\\
+\bottomrule
+\end{tabular}\\[0.5em]
+\textbf{What we would do differently:} retry contract in Delivery 2 · per-AZ sizing in Delivery 3 · prototype earlier
+\end{frame}
+
+% 18
+\begin{frame}{Conclusion: yes, the revised design holds \who{Julián}}
+\centering
+\bignum{$\le$1.54 s}{checkout p95 in every\\load and failure case}\hfill\bignum{0}{acknowledged orders lost,\\no double charges}\hfill\bignum{4.4 min}{of 43.8 min monthly\\error budget}\hfill\bignum{+4.1 \%}{cost of the\\resilience changes}\\[1.6em]
+\begin{minipage}{0.85\textwidth}\small
+\begin{itemize}
+\item A thin slice, deliberately broken, found more flaws than any document review
+\item Deterministic identifiers are the cheapest resilience mechanism
+\item Next: calibrate per-task capacities on Fargate · fault injection in a full account · logistics slice
+\end{itemize}
+\end{minipage}\\[1em]
+{\Large\bfseries Thank you — questions?}\\[0.3em]
+{\footnotesize\color{muted} github.com/Sukedas/Doordash-cloud\_computing · tag v1.0-final}
+\end{frame}
+
+\end{document}

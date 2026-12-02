@@ -1,0 +1,150 @@
+% Team 2 - DoorDash - Final Delivery poster (A0 portrait). Build: latexmk -pdf group2_poster.tex
+\documentclass[24pt, a0paper, portrait, margin=0mm, innermargin=14mm, blockverticalspace=12mm, colspace=14mm, subcolspace=8mm]{tikzposter}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{qrcode}
+\graphicspath{{../paper/figures/}}
+
+\definecolor{ink}{HTML}{1D232B}
+\definecolor{accent}{HTML}{B3261E}
+\definecolor{band}{HTML}{F3F5F8}
+\definecolor{orangeD}{HTML}{E65100}
+\definecolor{blueD}{HTML}{257DE0}
+
+\definecolorstyle{TeamTwo}{
+  \definecolor{colorOne}{named}{accent}
+  \definecolor{colorTwo}{named}{white}
+  \definecolor{colorThree}{named}{band}
+}{
+  \colorlet{backgroundcolor}{white}
+  \colorlet{framecolor}{white}
+  \colorlet{titlefgcolor}{white}
+  \colorlet{titlebgcolor}{ink}
+  \colorlet{blocktitlebgcolor}{accent}
+  \colorlet{blocktitlefgcolor}{white}
+  \colorlet{blockbodybgcolor}{white}
+  \colorlet{blockbodyfgcolor}{ink}
+  \colorlet{innerblocktitlebgcolor}{band}
+  \colorlet{innerblocktitlefgcolor}{ink}
+  \colorlet{innerblockbodybgcolor}{band}
+  \colorlet{innerblockbodyfgcolor}{ink}
+  \colorlet{notefgcolor}{ink}
+  \colorlet{notebgcolor}{band}
+  \colorlet{notefrcolor}{band}
+}
+\usetheme{Default}
+\usecolorstyle{TeamTwo}
+\usetitlestyle{Filled}
+\useblockstyle{Default}
+
+\settitle{%
+  \centering
+  \vbox{%
+    {\color{white}\fontsize{78}{90}\selectfont\bfseries Does the Design Hold?\par}
+    \vspace{0.4em}
+    {\color{white}\fontsize{44}{54}\selectfont Building, breaking and revising a multi-Region cloud architecture for food delivery\par}
+    \vspace{0.8em}
+    {\color{white}\Large Daniel F. Barrera Suárez · Jaider C. Carvajal Marín · Nelson D. Posso Suárez · Edward J. García Gaitán · Julián D. Cabrera Barragán\par}
+    \vspace{0.3em}
+    {\color{white!80!ink}\large Cloud Computing 2026-III · Team 2 (DoorDash) · Universidad Distrital Francisco José de Caldas · Prof. Carlos Andrés Sierra\par}
+  }}
+
+\newcommand{\bignum}[2]{\begin{minipage}[t]{0.23\linewidth}\centering{\color{accent}\fontsize{60}{66}\selectfont\bfseries #1}\\[0.2em]{\normalsize #2}\end{minipage}}
+
+\tikzposterlatexaffectionproofoff
+\begin{document}
+\maketitle[width=\paperwidth, roundedcorners=0, titletotopverticalspace=0mm, titletoblockverticalspace=12mm, linewidth=0mm]
+
+\block{}{
+  \centering
+  \bignum{51.6 M}{requests/hour at peak\\75,000 orders/hour}\hfill
+  \bignum{99.9 \%}{availability target\\43.8 min/month budget}\hfill
+  \bignum{4.4 min}{expected monthly downtime\\(was 17.8 before the prototype)}\hfill
+  \bignum{0}{acknowledged orders lost\\in all three failure scenarios}
+}
+
+\begin{columns}
+\column{0.5}
+
+\block{1 · Problem}{
+Every order is a $\approx$40-minute state machine driven by four parties — consumer, payment processor, merchant and courier — under a dinner peak of 2.9$\times$ the average load, a GPS stream that is 73\,\% of all requests, and merchant APIs limited to $\approx$300 requests/minute.
+
+\vspace{0.4em}
+\textbf{Design point (Delivery 1):} 50,000 concurrent orders · 21.7 M / 51.6 M req/h · 185,000 concurrent users · checkout p95 $<$ 1.5 s · RPO = 0 for orders and payments · recovery from a data-center loss $\le$ 15 min.
+}
+
+\block{2 · Method: four deliveries}{
+\begin{center}\includegraphics[width=0.98\linewidth]{project_arc.pdf}\end{center}
+The cloud provider appears only in Delivery 3; Delivery 4 builds a thin slice, breaks it on purpose and feeds the findings back into the software and cloud designs.
+}
+
+\block{3 · Architecture}{
+\textbf{Software (cloud-independent).} 15 services by bounded context; S-06 Order is the single writer of the order state machine and orchestrates a saga; transactional outbox; CQRS read models; telemetry isolated; only 3 synchronous calls on checkout.
+\begin{center}\includegraphics[width=0.98\linewidth]{final_service_architecture.pdf}\end{center}
+\textbf{Cloud.} Four active Regions (us-east-1 45 \%, us-west-2 30 \%, ca-central-1 10 \%, sa-east-1 15 \%), each a 3-AZ cell: API Gateway · ALB/NLB · ECS Fargate · RDS PostgreSQL Multi-AZ + RDS Proxy · DynamoDB · ElastiCache · OpenSearch · MSK · SQS/SNS · EventBridge. No synchronous cross-Region call.
+}
+
+\block{4 · Prototype on AWS Academy}{
+\begin{center}\includegraphics[width=0.98\linewidth]{prototype_slice.pdf}\end{center}
+Order placement end to end: API Gateway $\rightarrow$ Lambda S-06 $\rightarrow$ \textbf{one PostgreSQL transaction} (idempotency key + order + history + outbox) $\rightarrow$ SQS $\rightarrow$ S-08 worker $\rightarrow$ DynamoDB $\rightarrow$ state machine. Terraform + \texttt{setup.sh}; \textbf{10/10 automated tests}; drill scripts for every failure scenario; $\approx$\$0.05/hour.
+}
+
+\column{0.5}
+
+\block{5 · What breaking it revealed}{
+\begin{tabular}{@{}>{\bfseries}p{0.06\linewidth}p{0.47\linewidth}p{0.40\linewidth}@{}}
+F1 & Outbox rows stranded after a crash & publish + scheduled relay\\
+F2 & Orphan authorizations if commit fails & DB check first · sweeper\\
+F3 & Events duplicated and reversed & state-machine-safe consumers\\
+F4 & DB-aware health checks cascade & liveness $\neq$ readiness\\
+F5 & ``2 tasks per Region'' saturates after an AZ loss & AZ-balanced static stability\\
+F6 & Retries create duplicates & ids = uuid5(idempotency key)\\
+\end{tabular}
+
+\vspace{0.3em}
+Eight new ADRs (ADR-11 – 18) on top of the ten of Delivery 2.
+}
+
+\block{6 · Resilience: three failures}{
+{\small
+\begin{tabular}{@{}p{0.13\linewidth}p{0.27\linewidth}p{0.27\linewidth}p{0.27\linewidth}@{}}
+\toprule
+ & \textbf{A} instance & \textbf{B} Availability Zone & \textbf{C} database 2–5 min\\
+\midrule
+Detect & ALB 5 s $\times$ 2 = 10 s & ALB 10 s · RDS automatic & 3 s timeout · breaker\\
+Recover & ECS $\approx$2 min & writes $\approx$40 s (Proxy) & failover $\approx$40 s\\
+RPO & 0 & 0 & 0 (503, never queued)\\
+Users & $\approx$31 retried checkouts & p95 1.54 s for $\approx$5 min & checkout paused; reads work\\
+\bottomrule
+\end{tabular}}
+\begin{center}\includegraphics[width=0.80\linewidth]{chart_az_loss_utilisation.pdf}\end{center}
+}
+
+\block{7 · Results}{
+\textbf{Estimated checkout p95} (target 1.5 s): normal 1.20 s (164 tasks) · peak 1.23 s (210) · 20$\times$ peak 1.26 s (2,342) · instance failure 1.48 s · AZ failure 1.54 s.
+\begin{center}\includegraphics[width=0.80\linewidth]{chart_error_budget.pdf}\end{center}
+\textbf{Cost:} \$67,437/month initially and \$1,121,644 at 20$\times$; the post-prototype resilience changes add only \textbf{+4.1 \%} / \textbf{+1.4 \%}. RDS Proxy (\$526/month) saves $\approx$8 min/month of budget — the best ratio.
+}
+
+\block{8 · Conclusions}{
+\textbf{Yes — the revised design holds:} normal, peak and 20$\times$ load within the latency target; instance, AZ and database failures without losing an acknowledged order or charging twice; $\approx$10 \% of the error budget used.
+
+\vspace{0.4em}
+\textbf{Lessons:} a thin, deliberately broken slice found more flaws than any document review; deterministic identifiers are the cheapest resilience mechanism; size per AZ, not per Region.
+
+\vspace{0.6em}
+\begin{minipage}{0.70\linewidth}
+\small Repository, reports, Terraform and drills:\\ \texttt{github.com/Sukedas/Doordash-cloud\_computing} (tag \texttt{v1.0-final})
+\end{minipage}\hfill
+\begin{minipage}{0.25\linewidth}\raggedleft
+\qrcode[height=4.2cm]{https://github.com/Sukedas/Doordash-cloud_computing}
+\end{minipage}
+}
+
+\end{columns}
+\end{document}

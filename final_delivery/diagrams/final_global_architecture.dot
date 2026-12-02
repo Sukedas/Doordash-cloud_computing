@@ -1,0 +1,31 @@
+// Final Delivery - global AWS deployment (Delivery 3 global view + Delivery 4 cell revisions)
+digraph FinalGlobal {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=10, nodesep=0.25, ranksep=0.4, pad=0.15, newrank=true];
+  node  [fontname="Helvetica", fontsize=8.5, shape=box, style="rounded,filled", color="#2c3440", fillcolor="#ffffff"];
+  edge  [fontname="Helvetica", fontsize=7.5, color="#4a5568", arrowsize=0.6];
+
+  users [label="185,000 concurrent users at peak (consumers · merchants · Dashers)", fillcolor="#fff8e1", width=7];
+  r53 [label="Route 53 latency + health routing · CloudFront + AWS WAF · Cognito user pools", fillcolor="#f3f5f8", width=7];
+  users -> r53;
+
+  subgraph cluster_use1 { label="us-east-1 · 45 % of traffic"; style="rounded"; color="#3b6ea5"; fontcolor="#1a365d";
+    e1 [label="Regional cell (3 AZs)\nAPI GW → ALB/NLB → ECS Fargate (S-01…S-15)\nRDS Multi-AZ + RDS Proxy · DynamoDB · ElastiCache\nOpenSearch (3 nodes) · MSK · SQS/SNS · EventBridge", width=2.6];
+  }
+  subgraph cluster_usw2 { label="us-west-2 · 30 %"; style="rounded"; color="#3b6ea5"; fontcolor="#1a365d";
+    e2 [label="Regional cell (3 AZs)\nsame topology,\nsized for its share", width=1.6];
+  }
+  subgraph cluster_cac1 { label="ca-central-1 · 10 %"; style="rounded"; color="#3b6ea5"; fontcolor="#1a365d";
+    e3 [label="Regional cell (3 AZs)\nCanadian data\nresidency", width=1.6];
+  }
+  subgraph cluster_sae1 { label="sa-east-1 · 15 %"; style="rounded"; color="#3b6ea5"; fontcolor="#1a365d";
+    e4 [label="Regional cell (3 AZs)\nLatAm · Colombia\nLey 1581/2012", width=1.6];
+  }
+  r53 -> e1; r53 -> e2; r53 -> e3; r53 -> e4;
+  {rank=same; e1; e2; e3; e4;}
+
+  ana [label="Asynchronous only: S3 event archive (CRR) · AWS Backup copies · Redshift Serverless analytics\nno synchronous cross-Region call on any request path", fillcolor="#f3edf7", width=7];
+  e1 -> ana [style=dashed]; e2 -> ana [style=dashed]; e3 -> ana [style=dashed]; e4 -> ana [style=dashed];
+
+  ops [label="Operations: CloudWatch logs/metrics/alarms · X-Ray · Synthetics checkout canary [D4] · CloudTrail · GuardDuty · KMS · Secrets Manager", fillcolor="#ffe0b2", color="#e65100", width=7];
+  ana -> ops [style=invis];
+}

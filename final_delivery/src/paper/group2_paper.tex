@@ -1,0 +1,193 @@
+%------------------
+% Team 2 - DoorDash - Final Delivery paper (course template: PaperTemplate.zip, IEEEtran conference)
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts                         % Enable \thanks
+\usepackage{cite}                                    % Numeric citations
+\usepackage[cmex10]{amsmath}                         % Math symbols (template line split:
+\usepackage{amssymb}                                 % amssymb rejects the cmex10 option in TeX Live 2023+)
+\usepackage{graphicx}                                % Include figures
+\usepackage{hyperref}                                % Clickable links
+\usepackage{enumitem}                                % Customized lists
+\usepackage{tikz}                                    % Diagrams and drawings
+\usepackage{booktabs}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\hypersetup{hidelinks}
+\graphicspath{{figures/}}
+
+\title{\LARGE \bf Does the Design Hold? Building, Breaking and Revising a\\Multi-Region Cloud Architecture for Food Delivery}
+
+\author{\IEEEauthorblockN{Daniel~F.~Barrera~Su\'arez, Jaider~C.~Carvajal~Mar\'in, Nelson~D.~Posso~Su\'arez,\\ Edward~J.~Garc\'ia~Gait\'an, Juli\'an~D.~Cabrera~Barrag\'an}
+    \IEEEauthorblockA{Dept. of Computer Engineering\\
+    Universidad Distrital Francisco Jos\'e de Caldas, Bogot\'a, Colombia\\
+    Cloud Computing 2026-III --- Team 2 (DoorDash)}
+}
+
+\begin{document}
+\maketitle
+
+%% ------------ Abstract ------------
+\begin{abstract}
+Food delivery platforms coordinate consumers, merchants, couriers and payment processors in long-running workflows under sharply peaked demand, which makes them a demanding target for cloud-native design.
+We designed a fifteen-service, event-driven architecture for a DoorDash-style platform sized at 50{,}000 concurrent orders (51.6\,M requests/hour at peak, 99.9\,\% availability, zero data loss for orders and payments), mapped it to an active-active deployment in four AWS Regions, and validated its most critical workflow---order placement---with a Terraform-provisioned vertical slice on AWS Academy that we deliberately broke with instance, Availability-Zone and database failure drills.
+The prototype exposed eight design flaws invisible on paper; the revised architecture keeps the estimated checkout p95 between 1.20 and 1.54\,s under normal, peak, 20$\times$ and failure conditions, loses no acknowledged order, and reduces the expected downtime of the ordering path from 17.8 to 4.4 of the 43.8 minutes allowed per month for 4.1\,\% more cost.
+\end{abstract}
+
+%% ------------ Keywords ------------
+\begin{IEEEkeywords}
+cloud architecture, microservices, resilience engineering, static stability, idempotency, transactional outbox, AWS
+\end{IEEEkeywords}
+
+%% ------------ Sections ------------
+\section{Introduction}
+On-demand delivery is a three-sided coordination problem. In 2025 DoorDash handled about 3.17 billion orders for more than 56 million monthly users and one million merchants~\cite{doordash2025}. Each order is a $\approx$40-minute state machine driven by four independent parties---consumer, payment processor, merchant and courier (``Dasher'')---while the platform must absorb a dinner peak of $\approx$2.9$\times$ the average load, a telemetry stream in which couriers report their position every few seconds, and external systems it does not control, such as merchant point-of-sale (POS) APIs limited to $\approx$300 requests per minute.
+
+Cloud platforms make such systems feasible but do not make them correct. Managed databases fail over, Availability Zones (AZs) go dark and queues redeliver messages; whether customers notice depends on decisions taken long before deployment. Established patterns address parts of the problem: sagas replace distributed transactions~\cite{garcia1987sagas}, the transactional outbox and CQRS decouple writes from events and reads~\cite{richardson2018}, error budgets turn availability targets into engineering decisions~\cite{beyer2016sre}, and static stability keeps enough capacity in place that a failure needs no control-plane action to be absorbed~\cite{awsstatic}. The difficulty lies in combining them consistently and in knowing whether the combination holds.
+
+This paper reports a semester-long project of the Cloud Computing course at Universidad Distrital that followed a four-delivery method: requirements and workload model, cloud-independent software architecture, AWS architecture and capacity plan, and finally a prototype, failure analysis and revision. Our contributions are: (i)~a quantified, traceable architecture for a food delivery platform from workload to cost; (ii)~a reproducible AWS Academy vertical slice of order placement with automated tests and failure drills; and (iii)~evidence that building and breaking a thin slice changed the design in ways that reviews had not, with the resilience improvements justified against the error budget.
+
+\section{Methods and Materials}
+
+\subsection{Requirements and workload model}
+The course fixed the design point at 50{,}000 concurrent orders at peak, 1{,}000+ restaurants, 99.9\,\% availability, eventual consistency for order status and time-based delivery windows. Applying Little's Law~\cite{little1961} to a 40-minute order lifecycle gives 75{,}000 new orders/hour; per-order request footprints derived from public DoorDash data give 21.7\,M requests/hour on average and 51.6\,M at peak, of which 36\,M are GPS reports. We specified 12 functional and 19 non-functional requirements, notably a checkout p95 below 1.5\,s, a recovery point objective (RPO) of zero for orders and payments, recovery from a data-center loss within 15\,min and at most 43.8\,min of monthly downtime for the core ordering path.
+
+\subsection{Software architecture}
+The platform is decomposed into 15 services by bounded context (Fig.~\ref{fig:services}). The Order service (S-06) is the single writer of the order state machine and orchestrates the place-order saga with Payment (S-07) and Merchant Integration (S-08). Only three synchronous calls lie on the checkout path---cart validation (50\,ms budget), delivery-window quote (100\,ms) and payment authorization (1\,s)---and everything else flows through a durable, partitioned event backbone with idempotent consumers. Every event is written to an outbox table in the same transaction as the state change; discovery and tracking are CQRS read models; GPS telemetry is isolated in its own service and stores. Decisions are documented as Architecture Decision Records (ADRs).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{final_service_architecture.pdf}
+\caption{Final software architecture: 15 services in four groups; synchronous calls only where a human waits, durable events everywhere else. Orange services changed after the prototype.}
+\label{fig:services}
+\end{figure*}
+
+\subsection{Cloud architecture and capacity model}
+Each of four AWS Regions (us-east-1 45\,\%, us-west-2 30\,\%, ca-central-1 10\,\%, sa-east-1 15\,\% of traffic) hosts a self-contained cell across three AZs: Amazon API Gateway and load balancers at the edge, all services on ECS Fargate, RDS for PostgreSQL Multi-AZ, DynamoDB, ElastiCache, OpenSearch, Timestream, MSK, SQS/SNS and EventBridge. No request path crosses Regions synchronously. Fig.~\ref{fig:cell} shows the final cell.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{regional_cell_v2.pdf}
+\caption{Final regional cell across three AZs; orange elements were added after the failure analysis.}
+\label{fig:cell}
+\end{figure} A capacity model sizes every service per Region from its load driver and per-task capacity; a cost model applies on-demand list prices (us-east-1, 730\,h/month). Both are scripts that regenerate every table, including a 20$\times$ growth scenario (434\,M requests/hour on average).
+
+\subsection{Prototype}
+The vertical slice implements order placement end to end (Fig.~\ref{fig:slice}): API Gateway (HTTP API) $\rightarrow$ a Lambda implementation of S-06 that commits the idempotency key, order, items, state history and outbox row to RDS PostgreSQL in one transaction $\rightarrow$ SQS $\rightarrow$ an S-08 worker that records the transmission in DynamoDB with a conditional write and answers on an inbox queue $\rightarrow$ the S-06 state machine, which confirms or cancels the order (with a payment void). An EventBridge-scheduled relay republishes outbox rows left behind. Lambda replaced Fargate and Terraform replaced CDK because the Learner Lab forbids creating IAM roles and limits sessions and budget; the code is runtime-agnostic. Ten automated tests run the real handlers against PostgreSQL~16 with SQS and DynamoDB emulated, locally and in CI.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{prototype_slice.pdf}
+\caption{Vertical slice of order placement deployed on AWS Academy with Terraform and \texttt{setup.sh}; numbers follow one order.}
+\label{fig:slice}
+\end{figure*}
+
+\subsection{Resilience method}
+We analysed three scenarios at peak load for the production design---one instance fails, one AZ becomes unavailable, the primary database is unreachable for 2--5\,min---along five dimensions: detection, failover, recovery, data loss and user impact. Each was also exercised on the slice with a drill script while a probe placed two orders per second: injected crashes and hangs, a poison worker drained to a dead-letter queue and redriven, functions moved out of an AZ, and database reboots combined with a revoked security-group rule. Afterwards every rejected order was retried with its original key and an administrative check verified that each acknowledged order existed exactly once. Checkout p95 was estimated as 1{,}000\,ms for the external authorization plus 200\,ms of in-platform work inflated by queueing, $200(1-\rho_0)/(1-\rho)$, where $\rho$ is the highest utilisation on the checkout path and $\rho_0=0.475$.
+
+\section{Results \& Discussion}
+
+\subsection{What the prototype revealed}
+Building and attacking a $\approx$500-line slice surfaced eight findings. Four changed the software design: (F1) an outbox needs a relay, or a crash between commit and publish strands the event; (F2) authorizing before committing leaves orphan authorizations if the commit fails, so S-06 now checks the database first, authorization is idempotent per key and S-07 sweeps orphans; (F3) events for one order arrive duplicated and reversed, so consumers must be idempotent \emph{and} state-machine safe; (F4) readiness checks that include the database turn a write outage into a total outage. Two changed the cloud design: (F5) ``two tasks per Region'' saturates seven core services when an AZ is lost (Fig.~\ref{fig:rho}); and the analysis showed RDS Proxy was needed on every cluster. Table~\ref{tab:findings} maps all eight findings to decisions. Eight new ADRs record the changes, including end-to-end idempotency keys with deterministic identifiers, fail-fast HTTP 503 with \texttt{Retry-After} and client retries, and AZ-balanced static stability: $k$ tasks per AZ with at most 90\,\% utilisation after losing an AZ.
+
+\begin{table}[t]
+\caption{Prototype findings and the decisions they produced}
+\label{tab:findings}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{0.52\columnwidth}p{0.40\columnwidth}}
+\toprule
+Finding & Decision (ADR)\\
+\midrule
+F1 Outbox rows stranded after a crash & Immediate publish + scheduled relay (13)\\
+F2 Orphan authorizations if commit fails & DB check first, idempotent authorize, sweeper (12, 14)\\
+F3 Duplicated and reversed events & Idempotent, state-machine-safe consumers (18)\\
+F4 DB-aware health checks cascade & Liveness/readiness split, breakers (16)\\
+F5 Saturation after AZ loss & AZ-balanced static stability (15)\\
+F6 Retries create duplicates & Deterministic ids from idempotency keys (12)\\
+F7 Lab limits (no roles, Single-AZ RDS) & Lambda + Terraform slice (11)\\
+F8 Uncosted RDS Proxy, model errors & Proxy on all clusters, scripted models (17)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{chart_az_loss_utilisation.pdf}
+\caption{Utilisation of surviving tasks after losing one AZ at peak.}
+\label{fig:rho}
+\end{figure}
+
+\subsection{Quantitative behaviour}
+Table~\ref{tab:scen} summarises the final design. Under all load levels the checkout path stays at $\rho\le0.60$ and the estimated p95 below 1.3\,s. An instance failure is detected in $\le$10\,s and repaired in $\approx$2\,min with $\approx$31 checkouts retried once. An AZ loss pauses writes for $\approx$40\,s in one Region (RDS failover through RDS Proxy) and raises p95 to 1.54\,s for a few minutes---the only excursion above the target. A database outage rejects writes explicitly; reads, tracking and dispatch keep working, and retries with the same key recover every order. RPO is zero in all three scenarios. On the slice, the automated tests verify no duplicate orders or payment intents under crashes, duplicates and reordering, and a local emulation with PostgreSQL stopped for 30\,s recovered 61 of 61 rejected checkouts.
+
+\begin{table}[t]
+\caption{Final scenario analysis (production design)}
+\label{tab:scen}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrr}
+\toprule
+Scenario & Req/h & Tasks & max $\rho$ & p95 (ms)\\
+\midrule
+Normal load & 21.7\,M & 164 & 0.475 & 1{,}200\\
+Peak load & 51.6\,M & 210 & 0.537 & 1{,}227\\
+20$\times$ average & 434\,M & 960 & 0.594 & 1{,}258\\
+20$\times$ peak & 1.03\,B & 2{,}342 & 0.600 & 1{,}262\\
+A: instance failure & 51.6\,M & 209 & 0.780 & 1{,}477\\
+B: AZ failure & 51.6\,M & 134 & 0.806 & 1{,}542\\
+C: DB 2--5 min & 51.6\,M & 210 & --- & 503, retried\\
+\midrule
+\multicolumn{5}{l}{Delivery 3 sizing: 118/164/818/2{,}060 tasks; A and B saturated.}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Error budget and cost}
+Weighting each failure mode by an assumed frequency and the affected traffic share, the expected downtime of the ordering path falls from 17.8 to 4.4\,min/month, 10\,\% of the 43.8-minute budget (Fig.~\ref{fig:budget}); database failovers dominate both designs, which is why RDS Proxy (\$526/month, $\approx$8\,min/month saved) was the most cost-effective change. Table~\ref{tab:cost} gives the final cost. The Delivery~4 changes add \$2{,}636/month (+4.1\,\%) initially and \$15{,}810 (+1.4\,\%) at 20$\times$; Multi-AZ RDS, kept from the earlier design, is the largest resilience item (\$3{,}084 and \$49{,}336/month) and the only one without which RPO~=~0 cannot be met. Aurora was evaluated and deferred: it would buy 2--3 minutes of budget the SLA does not need today at $\approx$20\,\% higher instance cost.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{chart_error_budget.pdf}
+\caption{Expected monthly downtime by failure mode.}
+\label{fig:budget}
+\end{figure}
+
+\begin{table}[t]
+\caption{Monthly cost, on-demand (USD)}
+\label{tab:cost}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrr}
+\toprule
+Category & Initial & 20$\times$\\
+\midrule
+Compute (ECS Fargate) & 6{,}395 & 56{,}554\\
+Databases & 31{,}660 & 568{,}156\\
+Caching, storage, networking & 4{,}966 & 45{,}596\\
+Messaging & 8{,}707 & 144{,}710\\
+Monitoring & 12{,}232 & 240{,}570\\
+Security & 3{,}477 & 66{,}058\\
+\midrule
+\textbf{Total} & \textbf{67{,}437} & \textbf{1{,}121{,}644}\\
+Resilience added after prototype & 2{,}636 & 15{,}810\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Threats to validity}
+Per-task capacities are planning assumptions not yet measured on Fargate; latency estimates add per-hop p95 values and are therefore upper bounds; failure frequencies in the error budget are team assumptions; and the Learner Lab cannot take an AZ offline or always provide Multi-AZ RDS, so Scenario~B is emulated. The prototype covers the money-and-durability path, not dispatch or tracking.
+
+\section{Conclusions}
+With the revisions driven by the prototype, the architecture serves its normal, peak and 20$\times$ workloads within the latency target and survives instance, AZ and database failures without losing an acknowledged order or charging twice, using about one tenth of its monthly error budget for 4.1\,\% more cost. The most valuable lesson was methodological: a thin, deliberately broken slice revealed more design flaws than any document review, and the cheapest resilience mechanism turned out to be deterministic identifiers that make every retry harmless. Future work is to calibrate the capacity model with Fargate load tests, run fault-injection experiments in a full AWS account and build a second slice for the logistics path.
+
+\section*{Acknowledgments}
+We thank Eng. Carlos Andr\'es Sierra for the course project and AWS Academy for the Learner Lab environment. Code and documents: \url{https://github.com/Sukedas/Doordash-cloud_computing} (tag \texttt{v1.0-final}).
+
+%% ------------ References ------------
+\bibliographystyle{IEEEtran}
+\bibliography{bibliography}
+
+\end{document}
