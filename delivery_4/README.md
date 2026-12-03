@@ -13,6 +13,7 @@ Team 2's final integrated report for the DoorDash-style platform.
 | `cost/scenario_analysis.csv` | Final quantitative table (normal, peak, 20×, scenarios A and B) |
 | `cost/cost_model_final.csv` · `cost/resilience_cost_delta.csv` | Final monthly cost and cost of resilience |
 | `evidence/floci/` | **Evidence used in the report**: the campaign run on the Floci AWS emulator (`prototype/floci/run_floci.sh`) |
+| `evidence/floci/run1_linux/` | Archive of the first Floci run (Linux sandbox): source of finding F9, including the load test before and after the routing change |
 | `evidence/` | Written by `prototype/client/*.py` and `prototype/chaos/*.sh` when run against AWS Academy |
 | `evidence/screenshots/` | PNG screenshots added to the PDF automatically |
 | `evidence/local/` | Test results and a local emulation run (no AWS) |

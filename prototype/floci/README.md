@@ -17,7 +17,7 @@ it is never presented as an AWS measurement.
 # 0. Requirements: Docker, AWS CLI v2, Terraform >= 1.5 (or OpenTofu), Python 3.10+ with pip
 # 1. Start the emulator (Lambda and RDS run as sibling containers, hence the Docker socket mount)
 docker compose -f prototype/floci/docker-compose.yml up -d
-# 2. Deploy + demo + load test + resource snapshot + drills A, B, C (~ 30 min)
+# 2. Deploy + demo + load test + resource snapshot + drills A, B, C (~ 40 min)
 cd prototype
 ./floci/run_floci.sh
 # 3. Rebuild the report with the new evidence

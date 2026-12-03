@@ -275,10 +275,10 @@ Average / peak & 118 / 164 & \textbf{164 / 210}\\
 \begin{columns}[T]
 \column{0.52\textwidth}
 \small
-\textbf{End to end:} 201 · replay · 409 · 402 · CONFIRMED in 4.6 s · CANCELLED + VOID in 4.1 s\\[0.4em]
-\textbf{Load:} 300 checkouts, 8 clients, \textbf{0 errors}, p50 / p95 \textbf{148 / 207 ms}; p99 3.99 s = cold starts\\[0.4em]
-\textbf{Drills:} A 22/22 · B 2/2 · C \textbf{353/353} failed first attempts recovered with the same key\\[0.4em]
-\textbf{2,762 orders · 0 lost · 0 duplicate payment intents}
+\textbf{End to end:} 201 · replay · 409 · 402 · CONFIRMED in 7.2 s · CANCELLED + VOID in 3.7 s\\[0.4em]
+\textbf{Load:} 300 checkouts, 8 clients, \textbf{0 errors}, p50 / p95 \textbf{178 / 248 ms}; p99 4.57 s = cold starts\\[0.4em]
+\textbf{Drills:} A 25/25 · B 4/4 · C \textbf{347/347} failed first attempts recovered with the same key\\[0.4em]
+\textbf{4,310 orders · 0 lost · 0 duplicate payment intents}
 \column{0.45\textwidth}
 \begin{block}{Read it correctly}
 \footnotesize
@@ -302,7 +302,7 @@ Recovery & ECS replaces task, \textbf{$\approx$2 min} & writes back in \textbf{$
 Data loss & \textbf{0} & \textbf{0} (cache $\approx$1 s, rebuildable) & \textbf{0} — 503, never queued\\
 Users & $\approx$31 checkouts retried once & one Region: p95 1.54 s $\approx$5 min & checkout paused; browse, tracking work\\
 Drill & crash/hang injection, DLQ redrive & functions moved out of the AZ + DB failover & reboot + 180 s partition, then verify\\
-On Floci & 22/22 recovered, 0 lost & 2 $\times$ 503 in 1 s, 2/2 recovered & 353 $\times$ 503 in 178 s, 353/353 recovered\\
+On Floci & 25/25 recovered, 0 lost & 4 $\times$ 503 in 2 s, 4/4 recovered & 347 $\times$ 503 in 178 s, 347/347 recovered\\
 \bottomrule
 \end{tabular}
 \end{frame}

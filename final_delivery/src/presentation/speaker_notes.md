@@ -17,7 +17,7 @@ the professor questions each member individually.
 | 10 | Nelson | 0:40 | Compute scales by tasks; databases, connections, hot keys and quotas need explicit work. | 24 → 96 RDS clusters |
 | 11 | Edward | 1:20 | Walk one order through the 10 numbered steps of the slice; the same Terraform deploys to AWS Academy or to the Floci emulator. | 5 Lambdas, 2 queues + DLQs + `order-events`, ≈ $0.05/h in AWS |
 | 12 | Edward | 0:50 | Why Lambda and Terraform in the lab; what the 10 tests prove. | 10/10 pass (re-run after F9) |
-| 13 | Edward | 0:50 | The slice ran on Floci: what it proves (behaviour, integrity) and what it does not (AWS latency, failover time). | 300 req 0 errors, p95 207 ms; 22/22 · 2/2 · 353/353 recovered; 2,762 orders, 0 lost, 0 duplicates |
+| 13 | Edward | 0:50 | The slice ran on Floci: what it proves (behaviour, integrity) and what it does not (AWS latency, failover time). | 300 req 0 errors, p95 248 ms; 25/25 · 4/4 · 347/347 recovered; 4,310 orders, 0 lost, 0 duplicates; run twice (Linux sandbox, Windows laptop) |
 | 14 | Julián | 1:30 | Five dimensions per scenario; RPO 0 in all three. | 10 s detection, ≈ 2 min, ≈ 40 s, 31 retries |
 | 15 | Julián | 1:00 | All load levels within target; only the AZ case exceeds p95 briefly; error budget 17.8 → 4.4 min. | 1.20 / 1.23 / 1.26 / 1.48 / 1.54 s |
 | 16 | Nelson | 0:50 | Resilience costs 4.1 %; Multi-AZ is mandatory; Proxy is the best ratio. | $67,437 / $1,121,644; +$2,636 |
