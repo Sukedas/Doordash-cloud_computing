@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Captures what is deployed and the state of every component of the slice.
 # Output: delivery_4/evidence/00_deployment.md
+# MSYS_NO_PATHCONV=1 on the log calls: Git Bash would otherwise rewrite "/aws/lambda/..." into a Windows path.
 source "$(dirname "$0")/lib.sh"
 TIMELINE=/dev/null
 API_ID="$(tf 'o.get("api_id") or o["api_url"].split("//")[1].split(".")[0]')"
@@ -33,10 +34,10 @@ TABLE="$(tf 'o["transmission_table"]')"
   aws dynamodb scan --table-name "$TABLE" --max-items 3 --query 'Items[].[order_id.S,outcome.S,transmitted_at.S]' --output text
   echo; echo "## Order database statistics (admin function)"; admin '{"action":"stats"}'; echo
   echo; echo "## Worker log excerpt (last 10 transmissions)"
-  aws logs filter-log-events --log-group-name "/aws/lambda/$WORKER_FN" --filter-pattern '"merchant_transmission"' \
+  MSYS_NO_PATHCONV=1 aws logs filter-log-events --log-group-name "/aws/lambda/$WORKER_FN" --filter-pattern '"merchant_transmission"' \
     --max-items 10 --query 'events[].message' --output text | tr '\t' '\n' | cut -c1-220
   echo; echo "## Detection signal in the logs: rejected checkouts (event database_unavailable, order-api)"
-  aws logs filter-log-events --log-group-name "/aws/lambda/$(tf 'o["functions"]["order-api"]')" \
+  MSYS_NO_PATHCONV=1 aws logs filter-log-events --log-group-name "/aws/lambda/$(tf 'o["functions"]["order-api"]')" \
     --filter-pattern '"database_unavailable"' --query 'length(events)' --output text
   echo; echo "## CloudWatch alarms"; alarm_states
   echo; echo "## Alarm transitions to ALARM (history)"

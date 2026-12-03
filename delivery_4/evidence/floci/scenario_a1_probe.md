@@ -1,10 +1,10 @@
 Probe: one checkout every 0.5 s for 120 s (240 requests, single attempt each).
 
-- First-attempt status codes: `0`×3, `201`×218, `500`×19
-- Client-observed failure window: **61.0 s**
-  (first failure t+24.5 s, last failure t+85.1 s)
-- Successful checkout latency: p50 **145 ms**, p95 **1780 ms**, max 3278 ms
-- Failed checkouts recovered by client retry with the same key: **22 / 22**
+- First-attempt status codes: `0`×3, `201`×215, `500`×22
+- Client-observed failure window: **78.1 s**
+  (first failure t+23.5 s, last failure t+101.1 s)
+- Successful checkout latency: p50 **182 ms**, p95 **7733 ms**, max 9062 ms
+- Failed checkouts recovered by client retry with the same key: **25 / 25**
   (recovery time p50 0.0 s, max 0.0 s)
 - Data check (admin `verify`): **240 / 240** acknowledged orders present in RDS,
   missing **0**, duplicate payment intents **0**
@@ -15,11 +15,11 @@ Probe: one checkout every 0.5 s for 120 s (240 requests, single attempt each).
 |   10-20   s | 20 | 0 | 100 % |
 |   20-30   s | 16 | 4 | 80 % |
 |   30-40   s | 15 | 5 | 75 % |
-|   40-50   s | 18 | 2 | 90 % |
-|   50-60   s | 18 | 2 | 90 % |
+|   40-50   s | 16 | 4 | 80 % |
+|   50-60   s | 14 | 6 | 70 % |
 |   60-70   s | 18 | 2 | 90 % |
-|   70-80   s | 15 | 5 | 75 % |
+|   70-80   s | 19 | 1 | 95 % |
 |   80-90   s | 18 | 2 | 90 % |
 |   90-100  s | 20 | 0 | 100 % |
-|  100-110  s | 20 | 0 | 100 % |
+|  100-110  s | 19 | 1 | 95 % |
 |  110-120  s | 20 | 0 | 100 % |

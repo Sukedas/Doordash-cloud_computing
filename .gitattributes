@@ -8,3 +8,6 @@
 *.txt  text eol=lf
 *.pdf  binary
 *.png  binary
+# Extension-less scripts and Dockerfiles of the offline Floci images run inside Linux containers.
+prototype/floci/offline-images/**/bootstrap  text eol=lf
+Dockerfile   text eol=lf

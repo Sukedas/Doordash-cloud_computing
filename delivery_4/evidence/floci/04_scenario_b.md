@@ -1,17 +1,17 @@
 #### Evidence 4 — Scenario B drill (AZ evacuation)
 
-_Captured 2026-12-03 15:20 UTC._
+_Captured 2026-12-03 17:12 UTC._
 
 Probe: one checkout every 0.5 s for 420 s (840 requests, single attempt each).
 
-- First-attempt status codes: `201`×838, `503`×2
-- Client-observed failure window: **1.0 s**
-  (first failure t+49.5 s, last failure t+50.0 s)
-- Successful checkout latency: p50 **141 ms**, p95 **152 ms**, max 1266 ms
-- Failed checkouts recovered by client retry with the same key: **2 / 2**
-  (recovery time p50 0.7 s, max 1.2 s)
-- Data check (admin `verify`): **840 / 840** acknowledged orders present in RDS,
-  missing **0**, duplicate payment intents **0**
+- First-attempt status codes: `201`×837, `503`×3
+- Client-observed failure window: **1.5 s**
+  (first failure t+66.6 s, last failure t+67.6 s)
+- Successful checkout latency: p50 **173 ms**, p95 **191 ms**, max 5618 ms
+- Failed checkouts recovered by client retry with the same key: **3 / 3**
+  (recovery time p50 2.6 s, max 2.6 s)
+- Data check (admin `verify`): **None / 840** acknowledged orders present in RDS,
+  missing **None**, duplicate payment intents **None**
 
 | Window | 201 | errors | success |
 |---|---|---|---|
@@ -19,9 +19,9 @@ Probe: one checkout every 0.5 s for 420 s (840 requests, single attempt each).
 |   10-20   s | 20 | 0 | 100 % |
 |   20-30   s | 20 | 0 | 100 % |
 |   30-40   s | 20 | 0 | 100 % |
-|   40-50   s | 19 | 1 | 95 % |
-|   50-60   s | 19 | 1 | 95 % |
-|   60-70   s | 20 | 0 | 100 % |
+|   40-50   s | 20 | 0 | 100 % |
+|   50-60   s | 20 | 0 | 100 % |
+|   60-70   s | 17 | 3 | 85 % |
 |   70-80   s | 20 | 0 | 100 % |
 |   80-90   s | 20 | 0 | 100 % |
 |   90-100  s | 20 | 0 | 100 % |
@@ -59,14 +59,14 @@ Probe: one checkout every 0.5 s for 420 s (840 requests, single attempt each).
 |  410-420  s | 20 | 0 | 100 % |
 
 ```text
-[15:13:46] Failed AZ = us-east-1b (RDS primary, MultiAZ=False, standby=None); surviving AZ = us-east-1a
-[15:14:06] Step 1: evacuate compute from us-east-1b
-[15:14:16] Step 1 done: all in-VPC functions run only in us-east-1a
-[15:14:16]   (Floci: subnet placement is recorded by the Lambda API but has no network effect; the step checks that the re-configuration itself does not interrupt traffic)
-[15:14:36] Step 2: Single-AZ RDS — reboot to reproduce the outage of the database in the failed AZ
-[15:14:37]   RDS: available	us-east-1b	None	False
-[15:14:37] RDS available again after 0 s (control-plane view)
-[15:20:49] Step 3: AZ recovered -> rebalance functions across both AZs
-[15:20:57] Final RDS placement: available	us-east-1b	None	False
-[15:20:58] Stats: {"orders_by_status": {"CANCELLED": 1, "CONFIRMED": 1431}, "orders_total": 1432, "idempotency_keys": 1432, "duplicate_payment_intents": 0, "outbox_pending": 0, "outbox_published": 2864, "processed_events": 2864}
+[17:05:06] Failed AZ = us-east-1a (RDS primary, MultiAZ=False, standby=None); surviving AZ = us-east-1b
+[17:05:26] Step 1: evacuate compute from us-east-1a
+[17:05:51] Step 1 done: all in-VPC functions run only in us-east-1b
+[17:05:51]   (Floci: subnet placement is recorded by the Lambda API but has no network effect; the step checks that the re-configuration itself does not interrupt traffic)
+[17:06:11] Step 2: Single-AZ RDS — reboot to reproduce the outage of the database in the failed AZ
+[17:06:17]   RDS: available	us-east-1a	None	False
+[17:06:17] RDS available again after 2 s (control-plane view)
+[17:12:09] Step 3: AZ recovered -> rebalance functions across both AZs
+[17:12:26] Final RDS placement: available	us-east-1a	None	False
+[17:12:30] Stats: {"orders_by_status": {"CANCELLED": 1, "CONFIRMED": 1431}, "orders_total": 1432, "idempotency_keys": 1432, "duplicate_payment_intents": 0, "outbox_pending": 0, "outbox_published": 2864, "processed_events": 2864}
 ```

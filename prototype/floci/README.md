@@ -21,7 +21,7 @@ docker compose -f prototype/floci/docker-compose.yml up -d
 cd prototype
 ./floci/run_floci.sh
 # 3. Rebuild the report with the new evidence
-cd .. && npm run build -- delivery_4
+cd ../tools && npm install && npm run build -- delivery_4 && cd ..
 # 4. Clean up
 AWS_ENDPOINT_URL=http://localhost:4566 ./prototype/teardown.sh   # or simply: docker rm -f floci
 ```

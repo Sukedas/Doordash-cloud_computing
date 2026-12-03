@@ -1,6 +1,6 @@
-#### Evidence 0b — deployed resources and state after the drills, the F9 re-run and the F11 detector check (AWS CLI against Floci, region us-east-1)
+#### Evidence 0 — deployed resources (AWS CLI, region us-east-1)
 
-_Captured 2026-12-03 15:41 UTC with `chaos/collect_evidence.sh`._
+_Captured 2026-12-03 17:22 UTC with `chaos/collect_evidence.sh`._
 
 ```text
 ## Caller identity
@@ -25,57 +25,57 @@ merchant_orders 0	0
 merchant_orders_dlq 0	0
 order_inbox 0	0
 order_inbox_dlq 0	0
-order_events 310	0
+order_events 2451	0
 
 ## RDS (status, AZ, secondary AZ, Multi-AZ)
-available	us-east-1b	None	False
+available	us-east-1a	None	False
 db.t3.micro	postgres	16	True	False	1
 
 ## DynamoDB merchant transmissions (item count, sample)
-2762
-000b51e8-a123-53d8-b7e3-a33c0cf14917	ACCEPTED	2026-12-03T15:18:08.153535+00:00
-0029e7e5-0d6c-5fdc-b273-c794368161e6	ACCEPTED	2026-12-03T15:20:13.068983+00:00
-0036cd2f-c64c-50ad-a24f-3ec339418310	ACCEPTED	2026-12-03T15:25:33.038873+00:00
+2451
+00082c5f-882e-50ee-844b-5b2f38443b0e	ACCEPTED	2026-12-03T17:21:48.475380+00:00
+002ef314-d4bd-5a3f-816f-9ee07342ec00	ACCEPTED	2026-12-03T17:10:07.522840+00:00
+003d7b56-b143-5074-baab-4c0b1978f783	ACCEPTED	2026-12-03T16:54:29.709812+00:00
 None
 
 ## Order database statistics (admin function)
-{"orders_by_status": {"CANCELLED": 1, "CONFIRMED": 2761}, "orders_total": 2762, "idempotency_keys": 2762, "duplicate_payment_intents": 0, "outbox_pending": 0, "outbox_published": 5524, "processed_events": 5524}
+{"orders_by_status": {"CANCELLED": 1, "CONFIRMED": 2450}, "orders_total": 2451, "idempotency_keys": 2451, "duplicate_payment_intents": 0, "outbox_pending": 0, "outbox_published": 4902, "processed_events": 4902}
 
 ## Worker log excerpt (last 10 transmissions)
-{"timestamp": "2026-12-03T15:17:24.010975+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "b8823288-ef3d-544c-8b29-6269a421fe53", "outcome": "ACCEPTED", "result":
-{"timestamp": "2026-12-03T15:17:24.185580+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "afe3980f-c00f-53fb-9821-e1b4db00e41c", "outcome": "ACCEPTED", "result":
-{"timestamp": "2026-12-03T15:17:24.308621+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "13e7c753-3aae-580b-adde-1c14bdd93c5d", "outcome": "ACCEPTED", "result":
-{"timestamp": "2026-12-03T15:17:25.035127+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "45cc7666-e48e-5ea1-9b39-44d7a7104448", "outcome": "ACCEPTED", "result":
-{"timestamp": "2026-12-03T15:17:27.030722+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "950d9bc1-a10f-500b-aa53-982f1f815a9c", "outcome": "ACCEPTED", "result":
-{"timestamp": "2026-12-03T15:17:27.225236+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "93867f69-3e8a-5adb-8836-6b0a46718d9f", "outcome": "ACCEPTED", "result":
-{"timestamp": "2026-12-03T15:17:27.337151+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "929c6953-36ea-5784-aa19-c8223ae1bdb0", "outcome": "ACCEPTED", "result":
-{"timestamp": "2026-12-03T15:17:27.456099+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "b249d6ac-91de-5a10-8c1e-053a1c7ceb93", "outcome": "ACCEPTED", "result":
-{"timestamp": "2026-12-03T15:17:27.940896+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "a516a3b7-2531-5caa-bc75-d176040572a3", "outcome": "ACCEPTED", "result":
-{"timestamp": "2026-12-03T15:17:28.076592+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "9b5e93f0-006d-5260-bcb6-19c551a4b14f", "outcome": "ACCEPTED", "result":
+{"timestamp": "2026-12-03T17:06:38.615808+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "7b507202-4e94-5b4a-9201-028ca2553e21", "outcome": "ACCEPTED", "result":
+{"timestamp": "2026-12-03T17:06:38.813071+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "c3e0fade-6c48-5f80-b401-cba5f6c745ab", "outcome": "ACCEPTED", "result":
+{"timestamp": "2026-12-03T17:06:38.952991+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "9bc2c1b8-6153-5770-a0c2-749694f4365c", "outcome": "ACCEPTED", "result":
+{"timestamp": "2026-12-03T17:06:39.039413+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "4926a0c2-1348-51aa-abdc-8d14398cad95", "outcome": "ACCEPTED", "result":
+{"timestamp": "2026-12-03T17:06:39.184855+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "4ed0934c-b17a-50cf-8aff-fc95e72d90d1", "outcome": "ACCEPTED", "result":
+{"timestamp": "2026-12-03T17:06:40.527713+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "42495bf2-8604-5b24-8c19-677d4450c25c", "outcome": "ACCEPTED", "result":
+{"timestamp": "2026-12-03T17:06:40.597770+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "2ff09baf-a839-515f-8f7b-96bae798084a", "outcome": "ACCEPTED", "result":
+{"timestamp": "2026-12-03T17:06:40.698376+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "980e0c2c-9aaa-5213-978b-83d21eafd665", "outcome": "ACCEPTED", "result":
+{"timestamp": "2026-12-03T17:06:40.793318+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "9dbf4356-25ab-55ad-a517-6f79e0a354e5", "outcome": "ACCEPTED", "result":
+{"timestamp": "2026-12-03T17:06:42.547791+00:00", "level": "INFO", "service": "merchant-integration", "event": "merchant_transmission", "order_id": "98b2de0b-3a7d-548f-b57b-1f4c42567fd8", "outcome": "ACCEPTED", "result":
 None
 
 ## Detection signal in the logs: rejected checkouts (event database_unavailable, order-api)
-356
+344
 
 ## CloudWatch alarms
-dd-proto-merchant-orders-dlq-not-empty	OK	1796310668
-dd-proto-db-unavailable	OK	1796309538
-dd-proto-db-unavailable-logs	ALARM	1796312408
-dd-proto-order-admin-errors	OK	1796309948
-dd-proto-rds-cpu	INSUFFICIENT_DATA	1796309920
-dd-proto-order-events-errors	OK	1796309948
-dd-proto-outbox-relay-errors	OK	1796309948
-dd-proto-order-api-errors	OK	1796309948
-dd-proto-order-inbox-dlq-not-empty	OK	1796309568
-dd-proto-api-5xx	OK	1796309538
-dd-proto-merchant-queue-age	OK	1796309588
-dd-proto-merchant-worker-errors	OK	1796309948
-dd-proto-api-p95-latency	INSUFFICIENT_DATA	1796309534
-dd-proto-outbox-backlog	OK	1796309538
+dd-proto-merchant-orders-dlq-not-empty	OK	2026-12-03T11:52:27-05:00
+dd-proto-db-unavailable	OK	2026-12-03T11:52:07-05:00
+dd-proto-db-unavailable-logs	OK	2026-12-03T12:18:07-05:00
+dd-proto-order-admin-errors	OK	2026-12-03T11:53:57-05:00
+dd-proto-rds-cpu	INSUFFICIENT_DATA	2026-12-03T11:53:31-05:00
+dd-proto-order-events-errors	OK	2026-12-03T11:53:57-05:00
+dd-proto-order-api-errors	OK	2026-12-03T11:53:57-05:00
+dd-proto-outbox-relay-errors	OK	2026-12-03T11:53:57-05:00
+dd-proto-order-inbox-dlq-not-empty	OK	2026-12-03T11:52:27-05:00
+dd-proto-api-5xx	OK	2026-12-03T11:52:07-05:00
+dd-proto-merchant-queue-age	OK	2026-12-03T11:52:57-05:00
+dd-proto-merchant-worker-errors	OK	2026-12-03T11:53:57-05:00
+dd-proto-api-p95-latency	INSUFFICIENT_DATA	2026-12-03T11:51:59-05:00
+dd-proto-outbox-backlog	OK	2026-12-03T11:52:07-05:00
 
 ## Alarm transitions to ALARM (history)
-1796312408.156	dd-proto-db-unavailable-logs	Alarm updated from OK to ALARM
-1796310608.156	dd-proto-merchant-orders-dlq-not-empty	Alarm updated from OK to ALARM
+2026-12-03T12:14:07.625000-05:00	dd-proto-db-unavailable-logs	Alarm updated from OK to ALARM
+2026-12-03T12:07:07.660000-05:00	dd-proto-db-unavailable-logs	Alarm updated from OK to ALARM
 (Floci emulates the AWS/SQS queue metrics, so queue alarms fire, but it publishes no AWS/Lambda,
  API Gateway, RDS or EMF custom metrics: alarms on those see missing data and stay OK.)
 ```

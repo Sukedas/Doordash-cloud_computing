@@ -23,8 +23,12 @@ from common import (api_url, evidence_dir, md_table, new_key, order_payload, out
 def admin(action: dict) -> dict:
     fn = outputs()["functions"]["order-admin"]
     out = evidence_dir() / ".admin_out.json"
+    # The payload goes through a file: a verify call carries ~1,000 keys (> 32 KB), above the Windows
+    # command-line limit (WinError 206), which silently left verify empty in long drills.
+    payload = evidence_dir() / ".admin_in.json"
+    payload.write_text(json.dumps(action), encoding="utf-8")
     subprocess.run(["aws", "lambda", "invoke", "--function-name", fn, "--cli-binary-format", "raw-in-base64-out",
-                    "--payload", json.dumps(action), str(out)], check=True, capture_output=True)
+                    "--payload", f"fileb://{payload}", str(out)], check=True, capture_output=True)
     return json.loads(out.read_text())
 
 

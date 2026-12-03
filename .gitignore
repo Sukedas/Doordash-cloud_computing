@@ -31,6 +31,5 @@ prototype_upload.zip
 run_all.log
 
 # Local copies that must not be committed when promoting this folder to the repository root
-group2_delivery4/
-group2_final_delivery/
+PLAN_FINAL_DELIVERY.md
 Claude outputs/

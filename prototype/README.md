@@ -39,6 +39,167 @@ Every script writes its evidence to `delivery_4/evidence/` (`delivery_4/evidence
 `floci/run_floci.sh`); rebuilding the report
 (`cd tools && npm run build -- delivery_4`) inserts that evidence into `group2_delivery4.pdf`.
 
+## Run the complete app on your own machine (Floci, no AWS account) — Windows and Linux
+
+[Floci](https://floci.io/aws/) emulates AWS on `http://localhost:4566`. The **same Terraform, Lambda code and
+scripts** as the AWS path are used; the Lambda functions and the PostgreSQL "RDS" instance run as real Docker
+containers. Allow about **40 minutes** for the first complete run (5 min deploy + 35 min demo, load test and drills).
+
+### Step 1 — Install the tools
+
+| Tool | Why | Check |
+|---|---|---|
+| Docker (Desktop on Windows, Engine on Linux) | runs Floci, the Lambda containers and PostgreSQL | `docker info` |
+| AWS CLI v2 | `setup.sh`, the drills and the probe call the AWS APIs (on Floci) | `aws --version` |
+| Terraform ≥ 1.5 (or OpenTofu) | deploys the 63 resources | `terraform version` |
+| Python ≥ 3.10 with `pip` | builds the Lambda packages; the clients use only the standard library | `python3 --version` |
+| Git + bash + curl | every script is bash (Windows: **Git Bash**) | `bash --version` |
+
+Free port **4566** and about 4 GB of RAM for Docker.
+
+**Windows 10/11** (PowerShell, then close and reopen every terminal so `PATH` is refreshed):
+
+```powershell
+winget install Docker.DockerDesktop     # then start Docker Desktop (WSL 2 backend, Linux containers)
+winget install Amazon.AWSCLI
+winget install Hashicorp.Terraform
+winget install Python.Python.3.12
+winget install Git.Git                  # provides Git Bash
+```
+
+Run every command below in **Git Bash**, not in PowerShell or `cmd`.
+
+**Linux** (Ubuntu/Debian; use your distribution's package manager otherwise):
+
+```bash
+# Docker Engine + compose plugin
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER" && newgrp docker       # use Docker without sudo
+# AWS CLI v2
+curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+unzip -q /tmp/awscliv2.zip -d /tmp && sudo /tmp/aws/install
+# Terraform (HashiCorp apt repository)
+wget -O- https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" \
+  | sudo tee /etc/apt/sources.list.d/hashicorp.list
+sudo apt-get update && sudo apt-get install -y terraform python3 python3-pip python3-venv unzip curl git
+```
+
+On Linux, run the slice inside a virtual environment so `pip` can install the Lambda dependencies
+(Ubuntu 23.04+ blocks `pip` on the system Python):
+
+```bash
+python3 -m venv ~/.venvs/dd-proto && source ~/.venvs/dd-proto/bin/activate
+```
+
+### Step 2 — Get the code
+
+```bash
+git clone <repo-url>
+cd <repo>                     # the repository root (it contains prototype/ and delivery_4/)
+```
+
+### Step 3 — Start Floci
+
+```bash
+docker compose -f prototype/floci/docker-compose.yml up -d
+curl http://localhost:4566/_floci/health        # must answer; wait a few seconds after the first start
+```
+
+The first start pulls `floci/floci`, the Lambda Python 3.12 image and PostgreSQL 16 (a few hundred MB).
+
+### Step 4 — Deploy and run everything (one command)
+
+```bash
+cd prototype
+./floci/run_floci.sh 2>&1 | tee run_floci.log
+```
+
+`run_floci.sh` sets `AWS_ENDPOINT_URL=http://localhost:4566` and the dummy credentials `test`/`test`, then runs:
+
+| Stage | What you should see |
+|---|---|
+| `setup.sh` | `Apply complete! Resources: 63 added`, `migration_result = { "migrated" = 9 }`, then `{"status": "ok", ... "deep": true}` from the smoke test |
+| `demo` | `[201]` place order, `[201]` replay, `[409]` key reuse, `[402]` declined card, an order reaching `CONFIRMED` and one `CANCELLED` |
+| `load` | 300 checkouts at concurrency 8, latency percentiles |
+| `resources` | snapshot of the deployed resources and their state |
+| `A`, `B`, `C` | resilience drills (instance failure, AZ evacuation, database unavailable); `0` duplicate payment intents and `0` missing orders |
+| `final` | second resource snapshot after the drills |
+
+Do not close the terminal while it runs. The results are written to `delivery_4/evidence/floci/`.
+If a stage fails, the deployment stays up: fix the cause and re-run without deploying again with
+`./floci/run_floci.sh --skip-setup`.
+
+**Step by step instead of all at once** (same terminal, from `prototype/`):
+
+```bash
+export AWS_ENDPOINT_URL=http://localhost:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
+export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
+export EVIDENCE_DIR="$PWD/../delivery_4/evidence/floci"   # otherwise the evidence lands in the AWS folder
+
+./setup.sh                                   # deploy (≈ 5 min on Floci)
+python3 client/demo_flow.py                  # end-to-end flow
+python3 client/load_test.py --requests 300 --concurrency 8
+./chaos/collect_evidence.sh                  # resource snapshot
+./chaos/scenario_a.sh                        # ≈ 8 min
+./chaos/scenario_b.sh                        # ≈ 8 min
+./chaos/scenario_c.sh --hold 180             # ≈ 9 min
+```
+
+(On Windows, use `python` instead of `python3` if `python3` is not found.)
+
+### Step 5 — Use the API yourself
+
+```bash
+API="$(python3 -c "import json;print(json.load(open('client/outputs.json'))['api_url']['value'])")"
+echo "$API"        # http://localhost:4566/restapis/<api-id>/$default/_user_request_
+
+curl -s "$API/health?deep=true"
+curl -s -X POST "$API/v1/orders" -H "content-type: application/json" -H "Idempotency-Key: demo-$(date +%s)" -d '{
+  "consumer_id":"consumer-1","store_id":"store-001","payment_method_token":"tok_visa",
+  "delivery_address":{"line1":"Cra 7 # 40-62","city":"Bogota"},
+  "items":[{"item_id":"burger","name":"Burger","quantity":2,"unit_price_cents":1250}]}'
+curl -s "$API/v1/orders/<order_id>"          # PAYMENT_AUTHORIZED -> SENT_TO_MERCHANT -> CONFIRMED (a few seconds)
+```
+
+The behaviours listed in section 3 (closed store, declined card, replay, `409`) work the same way. Floci
+also serves a web console listing the emulated resources (container `floci-aws-ui`).
+
+### Step 6 — Rebuild the report with the new evidence (optional, needs Node.js)
+
+```bash
+cd ../tools && npm install && npm run build -- delivery_4 && cd ../prototype
+```
+
+### Step 7 — Clean up
+
+```bash
+AWS_ENDPOINT_URL=http://localhost:4566 ./teardown.sh      # terraform destroy on the emulator
+docker compose -f floci/docker-compose.yml down
+docker ps -a --format '{{.Names}}' | grep '^floci-aws-' | xargs -r docker rm -f   # Lambda/RDS/UI containers
+```
+
+Stopping Floci without `teardown.sh` is also fine (nothing is billed), but then delete
+`client/outputs.json` and `infrastructure/terraform.tfstate*` before the next fresh deployment.
+
+### Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `Floci is not answering on http://localhost:4566` | Floci is not running: Step 3. Port taken by another emulator (e.g. LocalStack): stop it |
+| `AWS CLI v2 is required` / `Terraform >= 1.5 is required` | Tool missing or terminal opened before installing it: reopen Git Bash and check the version commands |
+| `$'\r': command not found` or `pipefail\r` | Scripts checked out with Windows line endings: `git config core.autocrlf input`, then `git rm --cached -r . -q && git reset --hard` (discards local changes) |
+| `ResourceNotFoundException ... log group does not exist` on Windows | Git Bash rewrote `/aws/lambda/...` into a Windows path. Fixed in `collect_evidence.sh` with `MSYS_NO_PATHCONV=1`; use the same prefix for your own `aws logs` commands |
+| Drill evidence shows `Data check ... None / N` on Windows | The `verify` payload exceeded the Windows 32 KB command-line limit (`WinError 206`). Fixed in `client/probe.py` (payload passed as a file); re-run the drill |
+| `externally-managed-environment` from `pip` (Linux) | Activate the virtual environment from Step 1 |
+| `WARNING: Cache entry deserialization failed` from `pip` | Harmless |
+| Lambda or RDS container keeps restarting | Docker has too little memory: raise it in Docker Desktop → Settings → Resources |
+| Repository inside OneDrive/Dropbox | Sync can lock `build/` or `.terraform/`; pause the sync during the run or clone outside the synced folder |
+| `client/outputs.json missing` | `setup.sh` did not finish: read the first `Error:` in `run_floci.log` |
+
+What the emulator reproduces and what it does not (AZs, Multi-AZ failover, network latency, poller throughput)
+is listed in [`floci/README.md`](floci/README.md); Floci numbers are never presented as AWS measurements.
+
 ## 0. Fastest path — everything in one command from AWS CloudShell
 
 1. Start the Learner Lab, wait for the green dot, click **AWS** to open the console (region **N. Virginia**).
@@ -153,11 +314,12 @@ again, refresh the credentials and run `./teardown.sh`.
 ## 6. Run it locally (no AWS)
 
 **Full deployment on the Floci emulator** (Docker; same Terraform, real Lambda and PostgreSQL containers) —
-this is how the evidence in `delivery_4/evidence/floci/` was produced. See [`floci/README.md`](floci/README.md):
+this is how the evidence in `delivery_4/evidence/floci/` was produced. Follow the step-by-step guide for
+Windows and Linux at the top of this file ("Run the complete app on your own machine"):
 
 ```bash
 docker compose -f floci/docker-compose.yml up -d
-./floci/run_floci.sh            # setup + demo + load test + drills A, B, C (≈ 30 min)
+./floci/run_floci.sh            # setup + demo + load test + drills A, B, C (≈ 40 min)
 ```
 
 **Handlers only, in-process** (no Docker for the AWS side):
