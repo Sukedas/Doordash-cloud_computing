@@ -66,3 +66,12 @@ alarm_states() {
   aws cloudwatch describe-alarms --alarm-name-prefix dd-proto \
     --query 'MetricAlarms[].[AlarmName,StateValue,StateUpdatedTimestamp]' --output text
 }
+
+# ---------------------------------------------------------------- Floci (local AWS emulator) support
+# AWS_ENDPOINT_URL set => the slice runs on Floci (prototype/floci/README.md). Floci emulates the AWS APIs
+# but not the physical layer: there are no real AZs or security-group packet filtering, so the drills that
+# depend on them reproduce the same *effect* on the container that backs the RDS instance instead.
+emulated() { [ -n "${AWS_ENDPOINT_URL:-}" ]; }
+rds_container() {         # Docker container that backs the emulated RDS instance
+  docker ps -a --format '{{.Names}}' | grep -m1 -- '-rds-db-' || true
+}

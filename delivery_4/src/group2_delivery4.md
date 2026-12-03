@@ -28,7 +28,7 @@ This report closes the four-delivery arc of the course project for a DoorDash-st
 
 Delivery 4 contributes three things:
 
-1. **An AWS Academy vertical slice of the most critical workflow — placing an order.** A client calls **Amazon API Gateway**, a **Lambda** implementation of S-06 commits the order, its idempotency key and an **outbox** row to **Amazon RDS for PostgreSQL** in one transaction and publishes `OrderCreated` to **Amazon SQS**; an S-08 Merchant Integration **worker** consumes it, records the transmission in **Amazon DynamoDB** and answers through a second queue, after which S-06 moves the order to `CONFIRMED` (or `CANCELLED` with a payment void). Everything is provisioned by **Terraform** through `prototype/setup.sh`, is reproducible from `prototype/README.md`, has **10 automated tests** against a real PostgreSQL and ships **drill scripts for the three failure scenarios** (Section 2–3).
+1. **A vertical slice of the most critical workflow — placing an order — built for AWS Academy and executed on the Floci AWS emulator.** A client calls **Amazon API Gateway**, a **Lambda** implementation of S-06 commits the order, its idempotency key and an **outbox** row to **Amazon RDS for PostgreSQL** in one transaction and publishes `OrderCreated` to **Amazon SQS**; an S-08 Merchant Integration **worker** consumes it, records the transmission in **Amazon DynamoDB** and answers through a second queue, after which S-06 moves the order to `CONFIRMED` (or `CANCELLED` with a payment void). Everything is provisioned by **Terraform** through `prototype/setup.sh`, is reproducible from `prototype/README.md`, has **10 automated tests** against a real PostgreSQL and ships **drill scripts for the three failure scenarios**. The whole campaign — deployment, end-to-end demo, load test and the three drills — was run on **Floci**, an open-source emulator that runs the Lambda functions and PostgreSQL as real containers: **2,762 orders, 377 failed first attempts all recovered with the same key, 0 lost orders, 0 duplicate payment intents**; it also produced three new findings (F9 – F11) that changed the code and the Terraform (Sections 2 – 3, 9).
 2. **A resilience analysis** of an instance failure, an Availability Zone failure and a 2–5 minute database outage, with detection, failover, recovery, data loss and user impact quantified per scenario (Section 4). The analysis found that the Delivery 3 sizing was **not statically stable**: regional floors of two tasks and task counts that are not multiples of three leave several checkout-path services above 100 % utilisation after losing one task (up to **1.075**) or one AZ (up to **1.125**).
 3. **A revised final architecture** with eight new ADRs (ADR-11 – ADR-18), AZ-balanced sizing, RDS Proxy on every cluster, a third OpenSearch node per Region, separated liveness/readiness checks, synthetic checkout canaries, and a client retry contract built on mandatory idempotency keys (Sections 5–6).
 
@@ -46,7 +46,7 @@ Delivery 4 contributes three things:
 **Conclusion.** With the Delivery 4 revisions the architecture holds the specified workload, its 20× growth and the three failure scenarios inside the 99.9 % SLA and the RPO = 0 objective; the only case that exceeds the 1.5 s p95 target is the few minutes after an AZ loss at peak (1.54 s), which the monthly p95 absorbs. The resilience improvements cost about 4 % of the initial bill and are justified by the error budget they protect (Section 10).
 
 <div class="callout"><div class="callout-title">How to read the evidence in this report</div>
-Sections 3.2 and 4.x embed the files that the prototype scripts write to <code>delivery_4/evidence/</code> when they run against the AWS Academy account; the PDF is rebuilt with <code>npm run build -- delivery_4</code> after each run. Section 3.1 and Appendix A contain the results of the automated tests and of a local emulation of the slice (real PostgreSQL, SQS/DynamoDB emulated with <i>moto</i>), which verify the logic independently of the lab.</div>
+Sections 3.2 and 4.x embed the files that the prototype scripts wrote to <code>delivery_4/evidence/floci/</code> when the slice was deployed with its unchanged Terraform on <b>Floci</b>, an open-source AWS emulator that runs the Lambda functions and the RDS PostgreSQL instance as real containers (Section 3.2 states what the emulator reproduces and what it does not). These are <b>emulator measurements, never AWS measurements</b>: functional outcomes (status codes, recovery, lost or duplicated orders) are evidence; latencies are not compared with the AWS targets, which remain model estimates. The same scripts write to <code>delivery_4/evidence/</code> when run in the AWS Academy Learner Lab. Section 3.1 and Appendix A contain the automated tests and an earlier in-process emulation (real PostgreSQL, SQS/DynamoDB emulated with <i>moto</i>).</div>
 
 ## 2. Prototype Description
 
@@ -54,7 +54,7 @@ Sections 3.2 and 4.x embed the files that the prototype scripts write to <code>d
 
 The assignment asks for a slice centred on the most critical or complex workflow; for DoorDash that is **order placement** (UC-02). It is the workflow that carries money (FR-07), the strictest consistency rules (no double charge, NFR-13), the RPO = 0 objective (NFR-12) and the checkout latency target (NFR-07), and it starts the saga that every other domain depends on (ADR-03). The slice implements, end to end, the steps of the Delivery 2 saga up to merchant confirmation:
 
-![Figure 1. Vertical slice deployed in AWS Academy (numbers follow one order)](../diagrams/prototype_slice.svg)
+![Figure 1. Vertical slice — AWS services as provisioned by Terraform; executed on the Floci emulator (numbers follow one order)](../diagrams/prototype_slice.svg)
 
 | Step | Component | Delivery 2/3 element it validates |
 |---|---|---|
@@ -80,7 +80,7 @@ Collaborators that are not part of the slice keep their Delivery 2 contract but 
 | Worker | Lambda `merchant-worker` (outside the VPC) | Batch 5, `ReportBatchItemFailures`, maximum concurrency 5 | S-08; only functions that need RDS are placed in the VPC |
 | Worker store | DynamoDB `merchant-transmissions` | On-demand, PK `order_id`, PITR, TTL 7 d | Service-owned store of S-08; conditional write gives idempotency |
 | Scheduling | EventBridge rule `rate(1 minute)` → `outbox-relay` | — | D3 §6.2 schedulers replace in-process timers |
-| Observability | 12 CloudWatch alarms → SNS topic, dashboard, JSON logs, EMF custom metrics | 5xx, p95 latency, function errors, DLQ not empty, queue age, `DbUnavailable`, `OutboxPending`, RDS CPU | Detection signals used in Section 4 |
+| Observability | 14 CloudWatch alarms → SNS topic, dashboard, JSON logs, EMF custom metrics, a log-metric filter (F11) | 5xx, p95 latency, function errors, DLQ not empty, queue age, `DbUnavailable`, `OutboxPending`, RDS CPU | Detection signals used in Section 4 |
 
 ### 2.3 API contract implemented
 
@@ -104,8 +104,9 @@ The order identifier is derived from the idempotency key (`uuid5`), and so is th
 | **DB ping before authorization** | Authorize first, as in D2 | Prevents authorization holds for orders that cannot be committed (finding F2, §9). |
 | Credentials in an encrypted Lambda environment variable | Secrets Manager + endpoint | Lab simplification only; the production design keeps Secrets Manager with rotation (D3 §8.2). |
 | `db.t3.micro`, Single-AZ by default; `db_multi_az` variable | Multi-AZ always | Learner Lab RDS restrictions; the drills run either way and document the difference. |
+| **Evidence run on Floci** (ADR-11, amended) | AWS Academy run only; in-process emulator only (Appendix A) | Same Terraform via the `aws_endpoint` variable; real Lambda containers, PostgreSQL 16, SQS redrive, timeouts and reserved concurrency exercise the slice as deployed, at no cost and repeatably. Physical AZs, Multi-AZ failover and AWS latencies stay analysed (§3.2). |
 
-Prototype cost while deployed is approximately **$0.04 – $0.05 per hour** (RDS `db.t3.micro` plus two endpoint interfaces; requests are negligible). `teardown.sh` destroys every resource.
+Prototype cost while deployed is approximately **$0.04 – $0.05 per hour** (RDS `db.t3.micro` plus two endpoint interfaces; requests are negligible). `teardown.sh` destroys every resource. On Floci the cost is zero.
 
 ## 3. Prototype Evidence
 
@@ -127,17 +128,35 @@ The slice logic is covered by `prototype/tests/test_vertical_slice.py`, which ru
 
 Result of the last run: **10 passed** (Appendix A). A local emulation of the whole slice with a 30-second database stop recovered **61 of 61** rejected checkouts with their original keys and left **0 duplicate payment intents** (Appendix A.3).
 
-### 3.2 Evidence from AWS Academy
+### 3.2 Evidence from the deployed slice (Floci emulation run)
 
-Run order: `./setup.sh` → `python3 client/demo_flow.py` → `python3 client/load_test.py` → `./chaos/collect_evidence.sh`. Each block below is generated by those scripts.
+The slice was deployed with its unchanged Terraform on **Floci 2.6.0** [13], an open-source AWS emulator, and exercised with the same scripts written for the Learner Lab (`prototype/floci/run_floci.sh`: `setup.sh` → `demo_flow.py` → `load_test.py` → `collect_evidence.sh` → Scenarios A, B, C). Floci ran **every Lambda function as its own container** (Python 3.12 runtime), the RDS instance as a **PostgreSQL 16 container with persistent storage and TLS on**, and emulated API Gateway v2, SQS (event-source mappings, visibility timeouts, DLQs, redrive), DynamoDB, the EventBridge schedule, CloudWatch Logs and the alarms (metric data only for SQS, see below). All 60 managed Terraform resources were created, including the migration Lambda that built the schema in the emulated RDS.
 
-<!-- INCLUDE ../evidence/00_deployment.md -->
+**What the emulator does and does not reproduce** — and therefore how each block below must be read:
 
-<!-- INCLUDE ../evidence/01_end_to_end.md -->
+| Aspect | On Floci | How it is used in this report |
+|---|---|---|
+| Business flow (idempotency, outbox, saga) | Same code, real containers, real PostgreSQL | **Evidence** (directly comparable with AWS) |
+| Lambda faults, SQS redrive | Enforced by the emulator | **Evidence** for Scenario A |
+| Lambda cold starts | Real (new containers start when concurrency rises) | Qualitative evidence; durations are host-dependent |
+| SQS → Lambda pollers | 1 poller, 1 batch/s per mapping (AWS starts 5 concurrent pollers and scales up) [11] | Asynchronous completion under a burst is **not** an AWS latency |
+| Network latency | Loopback | Checkout latency is a **lower bound**, not compared with the 1.5 s target |
+| AZs, subnets, security groups | API objects only | Scenario B evacuation is control-plane only; Scenario C partition is reproduced by freezing the database container (`docker pause`) |
+| CloudWatch metrics and alarms | Alarms evaluated; metric data only for SQS queues and log-metric filters — no AWS/Lambda, API Gateway, RDS or EMF custom metrics | Queue and log-based alarms are evidence (they fired); the other alarms stay `OK` and detection is shown through the logs (F11) |
+| RDS reboot | Container recreated on the same storage | Reproduces a reboot; **Multi-AZ failover and RDS Proxy are not modelled** — their 60 – 120 s / ≈ 40 s figures stay model estimates [5], [6] |
 
-<!-- INCLUDE ../evidence/02_load_test.md -->
+**What the run showed (Evidence 0 – 2).**
 
-<!-- GALLERY ../evidence/screenshots -->
+- **End to end (Evidence 1).** Every contract of §2.3 behaved as designed: deep health 200; checkout 201 in 223 ms; replay with the same key 201 + `idempotent-replay` in 6 ms; same key with another body 409; declined card 402 with no order; the saga reached `CONFIRMED` 4.6 s after creation and a closed store produced `CANCELLED` with a payment `VOID` 4.1 s after creation.
+- **Load (Evidence 2).** 300 checkouts at client concurrency 8 (26.6 req/s): **300 × 201, 0 errors**, checkout p50 148 ms / p95 207 ms. The p99 (3.99 s) comes from 11 requests (3.7 %) between 1.8 and 4.2 s; seven of them coincide with the seven new execution environments the emulator started when concurrency rose from 1 to 8 — **cold starts are the tail** (without them p95 = 184 ms). Asynchronous completion (201 → `CONFIRMED`) had p50 33.8 s and p95 57.4 s because the burst put ≈ 600 messages (`OrderCreated` + `OrderConfirmed` per order) on the merchant queue and the emulator drains it at one batch of 5 per second: the queue **absorbed the burst without loss** and every sampled order converged, which is the behaviour the design needs, but the time is an emulator artefact (finding F9, §9).
+- **Integrity after load (Evidence 0a).** 312 orders, 312 idempotency keys, **0 duplicate payment intents**, outbox pending 0 (624 events published, 624 processed), both DLQs empty, alarms `OK`.
+
+<!-- INCLUDE ../evidence/floci/00_deployment_pre_drills.md -->
+
+<!-- INCLUDE ../evidence/floci/01_end_to_end.md -->
+
+<!-- INCLUDE ../evidence/floci/02_load_test.md -->
+
 
 ## 4. Resilience Analysis
 
@@ -159,7 +178,9 @@ Shared facts used below: at peak, us-east-1 carries 45 % of traffic, i.e. `75,00
 
 **Prototype drill (`chaos/scenario_a.sh`).** A1 injects `crash_after_commit` in 30 % of `order-api` invocations for 30 s and `hang` (function runs into its 10 s timeout) in 10 % for 30 s while the probe places 2 orders/s; A2 makes the worker fail every message, shows the 5 receives and the DLQ, fixes it and redrives the DLQ with `start-message-move-task`; A3 sets the worker's reserved concurrency to 0 (no instance can run), shows the backlog, restores it and measures the drain.
 
-<!-- INCLUDE ../evidence/03_scenario_a.md -->
+**Result on Floci.** *A1:* 240 checkouts in 120 s; the 61 s chaos window produced **19 × 500** (crash after commit) and **3 client timeouts** (hung invocations killed by the emulator at the 10 s function timeout, answered after the probe's 12 s budget); **22 / 22** were recovered by retrying with the same key, **240 / 240** acknowledged orders exist exactly once and **0** duplicate payment intents; the outbox was empty when chaos stopped (replays and the relay had published every committed order). *A2:* with the worker failing every message, each message was received 5 times (30 s visibility) and all **10** reached the DLQ after ≈ 150 s; the DLQ alarm went to `ALARM` at 15:10:08 UTC and back to `OK` one minute after the redrive, which emptied the DLQ in **≤ 10 s**. *A3:* with reserved concurrency 0 the backlog grew to 30 messages and drained **49 s** after concurrency was restored. Final state: 0 lost messages, 0 duplicates. Lesson for the timeout chain: a client budget only 2 s above the function timeout is too tight when a replacement environment must start (F10, §9).
+
+<!-- INCLUDE ../evidence/floci/03_scenario_a.md -->
 
 **Improvements and cost-effectiveness.** (1) Health check 5 s × 2 instead of 10 s × 2 halves the error window — no cost. (2) AZ-balanced sizing (ADR-15) removes the saturation caused by 2-task floors — part of the +$1,523/month in §8. (3) Idempotent client retries turn the remaining errors into latency — no infrastructure cost. (4) Synthetic canary to detect silent failures — $214/month for all four Regions. With these, an instance failure costs ≈ 1 s of equivalent downtime, so Scenario A is no longer a meaningful consumer of the 43.8-min budget.
 
@@ -178,7 +199,9 @@ Shared facts used below: at peak, us-east-1 carries 45 % of traffic, i.e. `75,00
 
 **Prototype drill (`chaos/scenario_b.sh`).** Learner Lab cannot take an AZ offline and fault-injection tooling is not available to us there, so the drill reproduces its effects in the AZ that hosts the RDS primary: (1) every in-VPC function is moved to the surviving AZ's subnet while the probe runs; (2) the database leaves the failed AZ — forced failover if Multi-AZ, reboot otherwise; (3) the functions are rebalanced. With the lab's Single-AZ database, step 2 shows exactly the gap that production closes with Multi-AZ: a real AZ loss would make the order database unavailable until it is restored from a point-in-time backup (RPO ≤ 5 min, RTO tens of minutes) — unacceptable against NFR-12.
 
-<!-- INCLUDE ../evidence/04_scenario_b.md -->
+**Result on Floci.** 840 checkouts in 420 s. Re-pointing the four in-VPC functions to one subnet caused **no errors** (on Floci this step is control-plane only: the emulator has no physical AZs). The reboot recreated the database container on the same storage: **2 × 503** in a **1.0 s** window, both recovered by retry in ≤ 1.2 s, **840 / 840** orders present, **0** duplicates. The emulated outage is far shorter than a real one; what the drill establishes is the *behaviour* — explicit 503, no acknowledged order lost, automatic recovery — while the duration of a Multi-AZ failover (60 – 120 s, ≈ 40 s with Proxy) and the tens of minutes of a Single-AZ restore remain the documented AWS figures used in §4.5.
+
+<!-- INCLUDE ../evidence/floci/04_scenario_b.md -->
 
 **Improvements and cost-effectiveness.** (1) **AZ-balanced static stability** (ADR-15): +$1,523/month initial, +$6,814 at 20×. Without it, an AZ loss at peak overloads seven core services for the 3-min scale-out evaluation plus task launch; with a conservative 15 min of degradation per event this alone is ≈ 1.25 min/month of the budget (§4.5). (2) **Third OpenSearch node with 3-AZ zone awareness**: +$374/month; with two nodes the loss of one AZ left a single node holding all primaries, with no quorum margin and a manual recovery risk for discovery search (S-05, part of the core path). (3) **Multi-AZ RDS** — already in Delivery 3 — is the largest resilience item: **$3,084/month initially and $49,336 at 20×** over Single-AZ; it is the only option that meets RPO = 0 and the 15-min recovery of NFR-12 for an AZ loss. (4) Zonal-shift runbook — no cost. All four are justified (§4.5).
 
@@ -196,7 +219,13 @@ Shared facts used below: at peak, us-east-1 carries 45 % of traffic, i.e. `75,00
 
 **Prototype drill (`chaos/scenario_c.sh [--hold 180]`).** The probe places 2 orders/s; the script reboots the RDS instance (with `--force-failover` when Multi-AZ) and, with `--hold`, also revokes the PostgreSQL ingress rule for the requested time. Security groups are stateful, so revoking the rule alone does not cut established connections; the reboot drops them and the revoked rule keeps S-06 partitioned for the full 2 – 5 minutes. The probe then retries every rejected order with its original key and the admin function verifies that each acknowledged order exists exactly once.
 
-<!-- INCLUDE ../evidence/05_scenario_c.md -->
+**Result on Floci (reboot + 180 s partition).** On Floci security groups are not enforced, so `scenario_c.sh` reproduces the partition by freezing the database container (`docker pause`) right after the reboot: TCP connections hang exactly as on a black-holed path. Of 1,020 checkouts in 510 s, **353 were rejected with 503** during a **177.6 s** window (first 1.4 s after the reboot, last when the partition healed) — every one carrying `Retry-After: 5` and logged as `database_unavailable` (353 log events; Evidence 0b counts 356 including the F11 check). **353 / 353** were recovered by retrying with the same key (p50 0.1 s, max 1.5 s after the database returned), **1,020 / 1,020** acknowledged orders exist, **0** duplicate payment intents, the outbox and the inbox drained without intervention, and successful checkouts outside the window kept p50 142 ms / p95 159 ms. This is Scenario C's central claim — *writes fail explicitly and are never lost or duplicated* — demonstrated for a 3-minute outage, inside the 2 – 5 min range of the assignment. Two observations: Floci publishes no Lambda or custom (EMF) metrics, so the `DbUnavailable` and 5xx alarms stayed `OK` and detection is evidenced by the logs; and the measured window equals the outage, confirming that without a failover target a partition costs its full duration (§4.5).
+
+<!-- INCLUDE ../evidence/floci/05_scenario_c.md -->
+
+The state of the whole slice after the three drills and the F9 change (§9) — 2,762 orders, 2,762 idempotency keys, 0 duplicate payment intents, empty outbox, inbox and DLQs, and the alarm history — is captured in Evidence 0b:
+
+<!-- INCLUDE ../evidence/floci/00_deployment.md -->
 
 **Improvements and cost-effectiveness.** (1) **RDS Proxy on all six clusters** (ADR-17): +$526/month initially, +$8,410 at 20×. With 24 checkout-critical failover events per month across the four Regions (§4.5), cutting each from ≈ 120 s to ≈ 40 s saves ≈ 8 min/month of budget — the most cost-effective change in this delivery. (2) **Fail-fast 503 + idempotent retry + circuit breaker** (ADR-14): engineering only. (3) **Liveness/readiness separation** (ADR-16): no cost. (4) **Aurora PostgreSQL** (faster failover, shared storage) was evaluated and **deferred**: it would require migrating 24 – 96 clusters and costs roughly 20 % more per instance-hour, while RDS Multi-AZ + Proxy already keeps Scenario C at ≈ 4 min/month, about 9 % of the budget. (5) A read model for order history (S-13 already serves status) would remove the remaining read failure; not adopted because the read replica covers primary-only outages.
 
@@ -210,6 +239,8 @@ Shared facts used below: at peak, us-east-1 carries 45 % of traffic, i.e. `75,00
 | Back to normal | 1.5 – 2 min | 1 – 5 min (write outage ≤ 40 s) | failover ≈ 40 s; partition = its duration |
 | RPO | 0 | 0 (cache ≤ 1 s, rebuildable) | 0 |
 | User impact | ≈ 31 retried checkouts | regional, writes paused ≤ 40 s, p95 1.54 s | checkout and cancel paused; reads and tracking work |
+| Prototype on Floci (measured) | 22 failed first attempts in 61 s, 22/22 recovered; DLQ + redrive; backlog drained in 49 s | 2 × 503 in 1.0 s, 2/2 recovered (no physical AZ) | 353 × 503 in 177.6 s, 353/353 recovered |
+| Lost / duplicated orders on Floci | 0 / 0 | 0 / 0 | 0 / 0 |
 
 ### 4.5 Error-budget check against the Delivery 1 SLA
 
@@ -258,13 +289,14 @@ The prototype confirmed the Delivery 2 relational model of S-06 and made three s
 - **Synchronous checkout chain unchanged** (C2 → C3 → C4 → C5, then commit), with one addition: a database liveness check before C5, and a fail-fast 503 instead of waiting on timeouts when the circuit is open.
 - **Asynchronous events are at-least-once and may arrive out of order** even on per-aggregate ordered transports (relay republishing, DLQ redrive). Consumers must be idempotent **and** state-machine safe: apply a transition only from an allowed state, ignore stale ones, and accept implied intermediate states.
 - **Client ↔ platform retry contract**: retries only with the same `Idempotency-Key`; exponential backoff 0.5 – 8 s with jitter; honour `Retry-After`; give up after 4 minutes with a "not charged" message.
+- **Events go only to the consumers that need them** (F9): `OrderCreated` to the merchant work queue, terminal order events (`OrderConfirmed`, `OrderCancelled`) to `order.events` — an SQS queue in the slice, the MSK topic of Delivery 3 in production.
 - **Queue consumers** report partial batch failures; every queue has a DLQ after 5 receives, an alarm on the first DLQ message and a redrive runbook (`aws sqs start-message-move-task`).
 
 ### 5.4 New Architecture Decision Records
 
 ADR-01 – ADR-10 from Delivery 2 remain valid. The following ADRs record decisions made during implementation and the resilience analysis.
 
-#### ADR-11 — Validate the architecture with a serverless slice in AWS Academy
+#### ADR-11 — Validate the architecture with a serverless slice built for AWS Academy (executed on Floci)
 
 - **Decision.** Implement the place-order slice with API Gateway, Lambda, RDS PostgreSQL, SQS and DynamoDB, provisioned with Terraform; keep ECS on Fargate as the production compute.
 - **Context.** Delivery 4 requires a reproducible slice within Learner Lab limits (LabRole only, small RDS classes, ~4-hour sessions, limited budget).
@@ -272,6 +304,7 @@ ADR-01 – ADR-10 from Delivery 2 remain valid. The following ADRs record decisi
 - **Rationale.** (c) has no image registry, load balancer or role creation, deploys in ≈ 10 minutes and still validates every contract of the slice (transaction, outbox, queue, worker, idempotency, failure handling).
 - **Trade-offs.** Compute-level behaviour (task replacement, ALB health checks) is analysed rather than measured; Lambda's cold starts are not representative of Fargate latency.
 - **Consequences.** The service code is runtime-agnostic (plain handlers + data layer) and can be wrapped in a container for Fargate without changes to the domain logic.
+- **Amendment (evidence campaign).** The campaign was executed on **Floci**, an open-source AWS emulator, by pointing the same Terraform at its endpoint (`aws_endpoint`, `db_ssl` variables; `prototype/floci/`). *Alternatives:* wait for a Learner Lab run; rely on the in-process emulator of Appendix A. *Rationale:* Floci runs the deployed artefacts (Lambda containers, PostgreSQL 16, SQS mappings and DLQs, EventBridge schedule, CloudWatch alarms), so every functional claim of the drills is checked on the real deployment unit, repeatably and at no cost. *Trade-off:* no physical AZs, Multi-AZ failover, RDS Proxy or AWS network latency — those numbers stay model estimates and are labelled as such. The AWS Academy path is unchanged (`./run_all.sh`).
 
 #### ADR-12 — Mandatory idempotency keys and deterministic identifiers on money-moving commands
 
@@ -405,7 +438,14 @@ Other compute changes: health check 5 s × 2 on `/live`; ECS AZ rebalancing on; 
 | AZ failure (B), at peak | 51.6 M | 134 of 210 (64 %) for 1 – 5 min | 2/3 of every regional service; RDS writes paused ≤ 40 s | 0.806 | **1,542 ms** | one Region: writes paused ≤ 40 s, p95 above target for ≈ 5 min (D3: ρ 1.125, saturated) |
 | DB failure (C), at peak | 51.6 M | 210 (compute unaffected) | 0 % checkout/cancel writes in the affected cluster for ≈ 40 s (failover) to 2 – 5 min (partition); reads 100 % | — | **n/a** — 503; retried checkouts complete in failover time + backoff (≈ 40 – 50 s) | ≈ 380 (40 s) to 2,800 (5 min) checkouts delayed in us-east-1; 0 lost |
 
-The prototype adds a measured row to this table when the lab runs are captured: Evidence 2 (p50/p95/p99 of the slice and its asynchronous completion time) and the probe results of Evidence 3 – 5 (client-observed outage windows).
+The prototype adds measured rows from the Floci run. They validate behaviour, not AWS performance (§3.2), so they sit beside the model rather than replacing it:
+
+| Prototype measurement (Floci) | Requests | Errors on first attempt | Recovered by retry (same key) | Orders lost / duplicated | Checkout p50 / p95 |
+|---|---:|---|---:|---|---|
+| Load, 8 concurrent clients | 300 | 0 | — | 0 / 0 | 148 / 207 ms (p99 3.99 s: cold starts) |
+| A1 — crash after commit + hang, 61 s | 240 | 19 × 500, 3 client timeouts | 22 / 22 | 0 / 0 | 145 / 1,780 ms |
+| B — subnet evacuation + database reboot | 840 | 2 × 503 (1.0 s) | 2 / 2 | 0 / 0 | 141 / 152 ms |
+| C — reboot + 180 s partition | 1,020 | 353 × 503 (177.6 s) | 353 / 353 | 0 / 0 | 142 / 159 ms |
 
 ## 8. Final Cost Breakdown
 
@@ -464,6 +504,12 @@ The assignment's rule of thumb — "Multi-AZ adds 2× the instance cost" — is 
 - **F7 — Lab constraints shape the prototype more than the architecture does.** `LabRole` ruled out CDK; the absence of NAT forced an SQS interface endpoint; Single-AZ RDS made the Scenario B gap concrete; connection limits of a `db.t3.micro` required capping consumer concurrency — the same reason production needs RDS Proxy.
 - **F8 — Small modelling errors propagate.** Delivery 3 designed RDS Proxy for two clusters but did not cost it, and `cost_model.csv` contained unquoted commas that break CSV parsers; both are fixed in the Delivery 4 files.
 
+**What running the deployed slice on an emulator added (Floci, §3.2).**
+
+- **F9 — Events must be routed to the consumers that need them.** The slice published every outbox event to the merchant queue, so under load half of S-08's messages were `OrderConfirmed`/`OrderCancelled` events that it acknowledges and ignores — doubling the queue work in front of the one event that matters. The code now routes by event type (`OrderCreated` → merchant queue; terminal events → `order-events` queue, the stand-in for the D3 `order.events` topic); re-measured (Evidence 6): the merchant queue carried only `OrderCreated` and the 310 terminal events of the run landed on `order-events`. The tests were updated to assert the routing.
+- **F10 — Convergence after a burst is backlog ÷ consumer throughput, and timeouts must leave room for a cold start.** At the emulator's 5 messages/s a 300-order burst needs ≈ 60 s to be transmitted to merchants (async completion p95 57 s, 50 s after F9) although checkout stayed at p95 ≈ 0.2 s and nothing was lost: the queue protects checkout but cannot shorten convergence. NFR-08's 5 s convergence therefore depends on sizing S-08's consumer concurrency for the peak burst and alarming on queue age — the `merchant-queue-age` alarm, which is now part of the operations runbook. In the same spirit, A1 showed a client giving up (12 s) on requests whose function timed out (10 s) and had to be replaced: each hop's timeout must undercut its caller's by more than a cold start.
+- **F11 — Instrumentation must be verified where it runs.** The drills behaved correctly but only the SQS-based DLQ alarm fired on the emulator, because Floci derives no metrics from Lambda or EMF logs; the logs were the reliable signal (353 `database_unavailable` events for 353 rejections). On AWS the metric alarms are the primary detector; a log-metric filter on `database_unavailable` with its own alarm was added to the Terraform as a second, independent signal and verified on Floci (three rejected checkouts → `dd-proto-db-unavailable-logs` in `ALARM` within one evaluation period, Evidence 0b).
+
 **What we would design differently.** We would have (1) defined the client retry and idempotency contract in Delivery 2 rather than discovering its importance in Delivery 4; (2) sized for static stability from Delivery 3 onward, using per-AZ arithmetic instead of global utilisation; (3) specified failure behaviour per endpoint (which operations degrade, which fail fast) as part of each service definition; and (4) built the prototype earlier, because a 500-line slice surfaced more design issues (F1 – F4) than any review of the documents.
 
 ## 10. Conclusions
@@ -475,7 +521,7 @@ The assignment's rule of thumb — "Multi-AZ adds 2× the instance cost" — is 
 - **AZ failure (B).** All core-path components fail over automatically; RPO = 0 for every durable store; writes pause ≤ 40 s (estimate with Proxy) in one Region; the remaining capacity runs at ρ ≤ 0.81 with p95 ≈ 1.54 s for a few minutes — the only excursion above the latency target, and a short one.
 - **Database outage (C).** Writes are rejected explicitly and recovered by idempotent retries; RPO = 0; reads, tracking and dispatch continue. A 2 – 5 minute partition is survivable but is the largest single consumer of the error budget, which is why RDS Proxy and the fail-fast contract were adopted.
 - **SLA.** The expected downtime of the ordering path falls from ≈ 17.8 to ≈ 4.4 min/month against a 43.8-min budget, for an additional $2,636/month (+4.1 %) initially and $15,810/month (+1.4 %) at 20×. The final estimate is **$67,437/month** initially and **$1,121,644/month** at 20×.
-- **Validation.** The vertical slice demonstrates the complete flow on real AWS services, reproducibly, and its automated tests and drills turn the central claims of the design — no lost orders, no double charges, explicit failure — into checks that anyone in the team can run and defend.
+- **Validation.** The vertical slice was deployed with its Terraform and exercised end to end on the Floci emulator: 2,762 orders across a load run and the three drills, 377 failed first attempts all recovered with the same key, **0 lost orders and 0 duplicate payment intents**. Its automated tests and drills turn the central claims of the design — no lost orders, no double charges, explicit failure — into checks that anyone in the team can run and defend; the latency and failover-duration figures remain model estimates until the same scripts run in AWS.
 
 ## 11. Repository and Reproducibility
 
@@ -488,15 +534,16 @@ The assignment's rule of thumb — "Multi-AZ adds 2× the instance cost" — is 
 │   ├── src/group2_delivery4.md    # report source
 │   ├── diagrams/                  # prototype_slice, regional_cell_v2 (.dot + .svg)
 │   ├── cost/                      # final_model.py + 4 CSV outputs
-│   └── evidence/                  # written by the prototype scripts
+│   └── evidence/                  # floci/ = emulator run used in this report; local/ = tests
 ├── prototype/                     # infrastructure/ src/ client/ chaos/ tests/
-│   ├── setup.sh · teardown.sh
+│   ├── setup.sh · teardown.sh · run_all.sh
+│   ├── floci/                     # emulator kit: docker-compose.yml, run_floci.sh, README.md
 │   └── README.md                  # step-by-step AWS Academy instructions
 ├── tools/                         # Markdown + Graphviz → PDF build
 └── .github/workflows/prototype-ci.yml
 ```
 
-Reproduction: start the Learner Lab → `cd prototype && ./setup.sh` → `python3 client/demo_flow.py` → `python3 client/load_test.py` → `./chaos/collect_evidence.sh` → `./chaos/scenario_a.sh`, `scenario_b.sh`, `scenario_c.sh --hold 180` → `./teardown.sh` → `cd ../tools && npm run build -- delivery_4`. The final commit is tagged `v1.0-final`.
+Reproduction on Floci (no AWS account): `docker compose -f prototype/floci/docker-compose.yml up -d` → `cd prototype && ./floci/run_floci.sh` (deploy, demo, load test, drills A – C; ≈ 30 min) → `npm run build -- delivery_4`. Reproduction in AWS Academy: start the Learner Lab → `cd prototype && ./setup.sh` → `python3 client/demo_flow.py` → `python3 client/load_test.py` → `./chaos/collect_evidence.sh` → `./chaos/scenario_a.sh`, `scenario_b.sh`, `scenario_c.sh --hold 180` → `./teardown.sh` → `cd ../tools && npm run build -- delivery_4`. The final commit is tagged `v1.0-final`.
 
 ## 12. References
 
@@ -511,7 +558,8 @@ Reproduction: start the Learner Lab → `cd prototype && ./setup.sh` → `python
 [9] Amazon Web Services, "Amazon CloudWatch pricing," https://aws.amazon.com/cloudwatch/pricing/, accessed 2026-11-30.  
 [10] C. A. Sierra, course guide 6, *Resilient Web Application* (self-healing, database failover and fault-injection tests), Cloud Computing 2026-III.  
 [11] Amazon Web Services, "Using AWS Lambda with Amazon SQS — reporting batch item failures," *AWS Lambda Developer Guide*, https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html, accessed 2026-11-30.  
-[12] C. Richardson, "Pattern: Transactional outbox" and "Pattern: Saga," https://microservices.io, accessed 2026-11-30.
+[12] C. Richardson, "Pattern: Transactional outbox" and "Pattern: Saga," https://microservices.io, accessed 2026-11-30.  
+[13] Floci, *Floci — local AWS emulator* (version 2.6.0, MIT licence), https://floci.io/aws/ and https://github.com/floci-io/floci, accessed 2026-12-03.
 
 ## Appendix A. Local verification results
 

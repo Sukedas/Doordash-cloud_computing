@@ -27,14 +27,14 @@ Reglas que aplican a todo (CourseProject, D4 y CourseDescription): documentos **
 | D2 — Software Architecture | Completa | 15 servicios (S-01–S-15), datos políglotas, C1–C12 síncronas, E1–E9/Q1–Q2 asíncronas, ADR-01–ADR-10 |
 | D3 — Cloud Architecture | Completa | 4 regiones activo-activo, Fargate 118/164 (818/2 060 a 20×), $64 801 → $1 105 834/mes |
 | D4 — Prototype & Resilience | Completa (falta evidencia AWS real) | Slice API GW → Lambda → RDS + outbox → SQS → worker → DynamoDB; 10 tests; drills A/B/C; ADR-11–ADR-18; $67 437 → $1 121 644/mes |
-| Prototipo | Funcional | **10/10 tests pasan** (verificado de nuevo el 2026-12-02 con PostgreSQL 16 + moto) |
+| Prototipo | Funcional y ejecutado | **10/10 tests pasan** (2026-12-03, tras el cambio F9) · campaña completa ejecutada en el emulador **Floci** (2 762 órdenes, 0 perdidas, 0 duplicadas) |
 
 Hallazgos de la revisión que se corrigen en esta carpeta:
 
 1. **Error en D4 §8.1:** la fila *Compute (ECS Fargate)* decía $6 341 / $54 988, pero el modelo (`cost_model_final.csv`, `final_model.py`) da **$6 395 / $56 554** (= 4 872 + 1 523 y 49 740 + 6 814). Los totales ($67 437 / $1 121 644) sí eran correctos. Se corrigió en `delivery_4/src/group2_delivery4.md` y en todos los documentos finales.
 2. Faltaba un documento **integral y autocontenido** (D4 describe sobre todo los *cambios*; el informe final integra D1–D4 en una sola arquitectura final con trazabilidad completa).
 3. No existían **paper, póster ni presentación** (30 % de la nota del Periodo III).
-4. La evidencia de AWS Academy (`delivery_4/evidence/00–05*.md` y capturas) **solo puede generarla el equipo** en su Learner Lab.
+4. La evidencia de AWS Academy (`delivery_4/evidence/00–05*.md` y capturas) **solo puede generarla el equipo** en su Learner Lab. Mientras tanto, la campaña se ejecutó en **Floci** (emulador de AWS) con el mismo Terraform; esa evidencia está en `delivery_4/evidence/floci/` y es la que citan los informes, siempre rotulada como emulador.
 
 ## 3. Estructura de la carpeta
 
@@ -83,7 +83,11 @@ group2_final_delivery/
 - Póster A0 vertical (`tikzposter`): problema, carga, arquitectura, prototipo, resiliencia, resultados, costos, conclusiones.
 - Presentación Beamer 16:9, ~15 min, 18 diapositivas, con guion por diapositiva y reparto sugerido entre los 5 integrantes.
 
-### Fase 4 — Evidencia real en AWS Academy (PENDIENTE — equipo)
+### Fase 3b — Evidencia en el emulador Floci (HECHA, 2026-12-03)
+`docker compose -f prototype/floci/docker-compose.yml up -d` → `cd prototype && ./floci/run_floci.sh`. Resultados: demo completo; carga 300 req sin errores (p95 207 ms); A 22/22, B 2/2, C 353/353 recuperados; 0 órdenes perdidas y 0 intents duplicados. Generó los hallazgos F9–F11 (ruteo de eventos, dimensionamiento de consumidores y timeouts, alarma basada en logs), que cambiaron `handlers.py`, los tests y el Terraform, y se actualizaron D4, el informe final, el paper, el póster, las diapositivas, el guion y la guía de defensa.
+
+### Fase 4 — Evidencia real en AWS Academy (OPCIONAL / recomendada — equipo)
+El enunciado pide un *AWS Academy prototype*: si hay acceso al Learner Lab, correr `run_all.sh` y, para que los informes muestren esa corrida, cambiar en `delivery_4/src/group2_delivery4.md` y en el informe final los `INCLUDE ../evidence/floci/…` por `../evidence/…` (o añadirlos junto a los de Floci).
 Tiempo estimado: 1 sesión de Learner Lab (≈ 45–60 min de ejecución + capturas). Costo ≈ $0.05/h.
 
 1. Iniciar el Learner Lab (us-east-1) y abrir AWS CloudShell.
@@ -133,9 +137,9 @@ Entregar en la plataforma: `final_delivery/group2_final_delivery.pdf`, `group2_p
 | 5 | Paper IEEE `group2_paper.pdf` | Listo |
 | 6 | Póster `group2_poster.pdf` | Listo |
 | 7 | Presentación `group2_presentation.pdf` + guion | Listo |
-| 8 | Evidencia AWS Academy (`00_deployment.md` … `05_scenario_c.md`) | **Pendiente (Fase 4)** |
-| 9 | Capturas de consola en `delivery_4/evidence/screenshots/` | **Pendiente (Fase 4)** |
-| 10 | PDFs reconstruidos con la evidencia | **Pendiente (Fase 5)** |
+| 8 | Evidencia de la campaña (`00_deployment.md` … `06_load_test_after_f9.md`) | **Listo en Floci** (`evidence/floci/`); AWS Academy opcional (Fase 4) |
+| 9 | Capturas de consola en `delivery_4/evidence/screenshots/` | Solo aplica a una corrida en AWS (Fase 4) |
+| 10 | PDFs reconstruidos con la evidencia | Listo (evidencia Floci) |
 | 11 | README raíz actualizado con resumen e instrucciones | Listo |
 | 12 | Commit final + tag `v1.0-final` + link del repo en la plataforma | **Pendiente (Fase 5)** |
 | 13 | Dos ensayos de la sustentación | **Pendiente (Fase 6)** |

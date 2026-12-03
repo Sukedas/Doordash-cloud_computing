@@ -35,7 +35,7 @@ jobs:
           DB_PASSWORD: postgres
           DB_NAME: orders_test
       - name: Shell syntax
-        run: for f in setup.sh teardown.sh chaos/*.sh; do bash -n "$f"; done
+        run: for f in setup.sh teardown.sh run_all.sh chaos/*.sh floci/*.sh floci/offline-images/*.sh; do bash -n "$f"; done
 
   terraform:
     runs-on: ubuntu-latest

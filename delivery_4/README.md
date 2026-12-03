@@ -6,17 +6,21 @@ Team 2's final integrated report for the DoorDash-style platform.
 |---|---|
 | `group2_delivery4.pdf` | Final Integrated Project Report (generated) |
 | `src/group2_delivery4.md` | Report source; `<!-- INCLUDE -->` blocks pull the evidence files below |
-| `diagrams/prototype_slice.dot` | Vertical slice deployed in AWS Academy |
+| `diagrams/prototype_slice.dot` | Vertical slice (same Terraform for AWS Academy and the Floci emulator) |
 | `diagrams/regional_cell_v2.dot` | Revised regional cell (Delivery 4 changes highlighted) |
 | `cost/final_model.py` | Reproduces the Delivery 3 capacity/cost model and applies the Delivery 4 changes |
 | `cost/capacity_model_final.csv` | Tasks per service, D3 vs D4, and utilisation after losing one AZ |
 | `cost/scenario_analysis.csv` | Final quantitative table (normal, peak, 20×, scenarios A and B) |
 | `cost/cost_model_final.csv` · `cost/resilience_cost_delta.csv` | Final monthly cost and cost of resilience |
+| `evidence/floci/` | **Evidence used in the report**: the campaign run on the Floci AWS emulator (`prototype/floci/run_floci.sh`) |
 | `evidence/` | Written by `prototype/client/*.py` and `prototype/chaos/*.sh` when run against AWS Academy |
 | `evidence/screenshots/` | PNG screenshots added to the PDF automatically |
 | `evidence/local/` | Test results and a local emulation run (no AWS) |
 
 ## Producing the evidence and the PDF
+
+On the Floci emulator (no AWS account): `docker compose -f prototype/floci/docker-compose.yml up -d`, then
+`cd prototype && ./floci/run_floci.sh` (writes `evidence/floci/`). In AWS Academy:
 
 ```sh
 cd ../prototype && ./setup.sh

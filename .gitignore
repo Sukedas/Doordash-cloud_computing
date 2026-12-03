@@ -21,6 +21,7 @@ prototype/build/
 *.tfstate.*
 **/client/outputs.json
 **/evidence/.*
+**/evidence/**/.*
 __pycache__/
 tools/node_modules/
 

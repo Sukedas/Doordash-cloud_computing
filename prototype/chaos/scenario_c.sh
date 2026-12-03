@@ -5,6 +5,7 @@
 # the same Idempotency-Key, async consumers caught up and the outbox drained.
 # Optional: --hold 180 keeps the database unreachable for N extra seconds by revoking the
 # PostgreSQL ingress rule (network partition), to cover the full 2-5 minute window.
+# On Floci (AWS_ENDPOINT_URL set) the partition freezes the container behind the RDS instance instead.
 # Output: delivery_4/evidence/05_scenario_c.md
 source "$(dirname "$0")/lib.sh"
 TIMELINE="$EVIDENCE/.scenario_c_timeline.txt"; : > "$TIMELINE"
@@ -19,13 +20,22 @@ log "Probe ${DURATION}s; DB=$DB_ID MultiAZ=$MULTI hold=${HOLD}s"
 PROBE=$!
 sleep 30
 
+if emulated; then
+  # Floci: security groups are not enforced, so the partition is reproduced by freezing the container
+  # that backs the RDS instance (docker pause): TCP connects hang exactly like a blackholed network path.
+  DB_CTR="$(rds_container)"; [ -n "$DB_CTR" ] || { echo "RDS container not found" >&2; exit 1; }
+fi
 DB_SG="$(aws rds describe-db-instances --db-instance-identifier "$DB_ID" --query 'DBInstances[0].VpcSecurityGroups[0].VpcSecurityGroupId' --output text)"
 PERM="$("$PY" -c "import json;print(json.dumps([{'IpProtocol':'tcp','FromPort':5432,'ToPort':5432,'UserIdGroupPairs':[{'GroupId':'$(tf 'o["lambda_security_group"]')'}]}]))")"
 if [ "$HOLD" -gt 0 ]; then
   # Security groups are stateful: revoking the rule blocks NEW connections only. The reboot
   # below drops the existing ones, so S-06 stays partitioned from the database for HOLD seconds.
-  log "Network partition: revoke 5432 ingress from the app SG for ${HOLD}s"
-  aws ec2 revoke-security-group-ingress --group-id "$DB_SG" --ip-permissions "$PERM" >/dev/null
+  if emulated; then
+    log "Network partition (Floci): docker pause $DB_CTR for ${HOLD}s"
+  else
+    log "Network partition: revoke 5432 ingress from the app SG for ${HOLD}s"
+    aws ec2 revoke-security-group-ingress --group-id "$DB_SG" --ip-permissions "$PERM" >/dev/null
+  fi
   PART_START=$(date +%s)
 fi
 
@@ -45,8 +55,17 @@ while true; do
 done
 log "RDS reports available after $(( $(date +%s) - START )) s"
 if [ "$HOLD" -gt 0 ]; then
+  if emulated; then
+    # pause after the reboot so the restarted engine is the one frozen (a reboot would undo a pause)
+    DB_CTR="$(rds_container)"   # the reboot may have recreated it
+    docker pause "$DB_CTR" >/dev/null; log "  $DB_CTR paused (database unreachable)"
+  fi
   REMAIN=$(( HOLD - ($(date +%s) - PART_START) )); [ "$REMAIN" -gt 0 ] && sleep "$REMAIN"
-  aws ec2 authorize-security-group-ingress --group-id "$DB_SG" --ip-permissions "$PERM" >/dev/null
+  if emulated; then
+    docker unpause "$DB_CTR" >/dev/null
+  else
+    aws ec2 authorize-security-group-ingress --group-id "$DB_SG" --ip-permissions "$PERM" >/dev/null
+  fi
   log "Network partition healed after ${HOLD}s"
 fi
 aws rds describe-events --source-type db-instance --source-identifier "$DB_ID" --duration 20 \

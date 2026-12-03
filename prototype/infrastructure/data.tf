@@ -101,3 +101,12 @@ resource "aws_sqs_queue" "order_inbox" {
   })
   tags = { Purpose = "merchant.events to S-06" }
 }
+
+# Stand-in for the order.events topic of Delivery 3 (consumers outside the slice: notifications, payment void,
+# analytics). Only OrderCreated goes to merchant_orders; terminal order events land here (finding F9).
+resource "aws_sqs_queue" "order_events" {
+  name                      = "${var.project}-order-events"
+  message_retention_seconds = 345600 # 4 days: no consumer inside the slice
+  sqs_managed_sse_enabled   = true
+  tags                      = { Purpose = "order.events stand-in (OrderConfirmed/OrderCancelled)" }
+}

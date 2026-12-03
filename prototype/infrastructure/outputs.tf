@@ -2,6 +2,11 @@ output "region" {
   value = var.region
 }
 
+output "api_id" {
+  description = "HTTP API id (used by the evidence scripts; on Floci the invoke URL is built from it)"
+  value       = aws_apigatewayv2_api.http.id
+}
+
 output "api_url" {
   description = "Base URL of the HTTP API"
   value       = aws_apigatewayv2_api.http.api_endpoint
@@ -26,6 +31,7 @@ output "queues" {
     merchant_orders_dlq = aws_sqs_queue.merchant_orders_dlq.url
     order_inbox         = aws_sqs_queue.order_inbox.url
     order_inbox_dlq     = aws_sqs_queue.order_inbox_dlq.url
+    order_events        = aws_sqs_queue.order_events.url
   }
 }
 

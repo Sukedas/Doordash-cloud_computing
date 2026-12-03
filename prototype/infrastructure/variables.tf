@@ -86,3 +86,19 @@ variable "consumer_max_concurrency" {
   type        = number
   default     = 2
 }
+
+variable "aws_endpoint" {
+  description = "Empty for real AWS (AWS Academy). Set to the emulator URL (e.g. http://localhost:4566) to run the slice on Floci; see ../floci/README.md."
+  type        = string
+  default     = ""
+}
+
+variable "db_ssl" {
+  description = "TLS mode of the PostgreSQL connections: require (AWS, default) or disable (Floci with the stock postgres:16-alpine image, which has TLS off)."
+  type        = string
+  default     = "require"
+  validation {
+    condition     = contains(["require", "verify", "disable"], var.db_ssl)
+    error_message = "db_ssl must be require, verify or disable."
+  }
+}

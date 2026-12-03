@@ -1,0 +1,15 @@
+# Floci — local AWS emulator used to run the Delivery 4 slice without an AWS account.
+#   docker compose -f prototype/floci/docker-compose.yml up -d
+# Lambda functions and the RDS instance run as sibling containers, hence the Docker socket mount.
+services:
+  floci:
+    image: floci/floci:latest
+    container_name: floci
+    user: root
+    ports:
+      - "4566:4566"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      # Keep Lambda containers warm between invocations (closer to AWS execution-environment reuse).
+      FLOCI_SERVICES_LAMBDA_EPHEMERAL: "false"

@@ -1,0 +1,3 @@
+#!/bin/sh
+export PYTHONPATH="${LAMBDA_TASK_ROOT}:/var/runtime:${PYTHONPATH}"
+exec /usr/bin/python3 -m awslambdaric "$_HANDLER"

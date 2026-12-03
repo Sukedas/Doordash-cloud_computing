@@ -24,20 +24,21 @@ locals {
   }
 
   order_env = {
-    SERVICE_NAME        = "order-service"
-    METRICS_NAMESPACE   = "DoorDashProto"
-    DB_HOST             = aws_db_instance.orders.address
-    DB_PORT             = tostring(aws_db_instance.orders.port)
-    DB_NAME             = aws_db_instance.orders.db_name
-    DB_USER             = aws_db_instance.orders.username
-    DB_PASSWORD         = random_password.db.result # lab simplification: production uses Secrets Manager (D3 §8.2)
-    DB_SSL              = "require"
-    DB_TIMEOUT_SECONDS  = "3"
-    MERCHANT_QUEUE_URL  = aws_sqs_queue.merchant_orders.url
-    PAYMENT_LATENCY_MS  = "120"
-    RETRY_AFTER_SECONDS = "5"
-    CHAOS_MODE          = "none"
-    CHAOS_RATE          = "0"
+    SERVICE_NAME           = "order-service"
+    METRICS_NAMESPACE      = "DoorDashProto"
+    DB_HOST                = aws_db_instance.orders.address
+    DB_PORT                = tostring(aws_db_instance.orders.port)
+    DB_NAME                = aws_db_instance.orders.db_name
+    DB_USER                = aws_db_instance.orders.username
+    DB_PASSWORD            = random_password.db.result # lab simplification: production uses Secrets Manager (D3 §8.2)
+    DB_SSL                 = var.db_ssl
+    DB_TIMEOUT_SECONDS     = "3"
+    MERCHANT_QUEUE_URL     = aws_sqs_queue.merchant_orders.url
+    ORDER_EVENTS_QUEUE_URL = aws_sqs_queue.order_events.url
+    PAYMENT_LATENCY_MS     = "120"
+    RETRY_AFTER_SECONDS    = "5"
+    CHAOS_MODE             = "none"
+    CHAOS_RATE             = "0"
   }
 }
 

@@ -28,8 +28,8 @@ platform, focused on **Order Management, Route Optimization & Notifications**.
 | 1 | Requirements & Workload Model | Done | [group2_delivery1.pdf](delivery_1/group2_delivery1.pdf) |
 | 2 | Software Architecture | Done | [group2_delivery2.pdf](delivery_2/group2_delivery2.pdf) |
 | 3 | Cloud Architecture & Scalability | Done | [group2_delivery3.pdf](delivery_3/group2_delivery3.pdf) |
-| 4 | Prototype, Resilience & Final Architecture | Done (lab evidence: run the prototype) | [group2_delivery4.pdf](delivery_4/group2_delivery4.pdf) |
-| Final | Final Integrated Project — report, paper, poster, presentation | Done (rebuild after the lab run) | [group2_final_delivery.pdf](final_delivery/group2_final_delivery.pdf) · [paper](final_delivery/group2_paper.pdf) · [poster](final_delivery/group2_poster.pdf) · [slides](final_delivery/group2_presentation.pdf) |
+| 4 | Prototype, Resilience & Final Architecture | Done (evidence from the Floci emulator run) | [group2_delivery4.pdf](delivery_4/group2_delivery4.pdf) |
+| Final | Final Integrated Project — report, paper, poster, presentation | Done (rebuild after any new run) | [group2_final_delivery.pdf](final_delivery/group2_final_delivery.pdf) · [paper](final_delivery/group2_paper.pdf) · [poster](final_delivery/group2_poster.pdf) · [slides](final_delivery/group2_presentation.pdf) |
 
 Key results so far:
 
@@ -46,7 +46,8 @@ Key results so far:
   $1,105,834 / month).
 - **Delivery 4** — AWS Academy vertical slice of order placement (API Gateway → Lambda S-06 →
   RDS PostgreSQL + transactional outbox → SQS → S-08 worker → DynamoDB → S-06 state machine) built
-  with Terraform and `setup.sh`, 10 automated tests and drill scripts for the three failure scenarios;
+  with Terraform and `setup.sh`, 10 automated tests and drill scripts for the three failure scenarios,
+  all run end to end on the Floci AWS emulator (2,762 orders, 377 failed attempts recovered, 0 lost, 0 duplicated);
   resilience analysis (instance, AZ, database), 8 new ADRs (ADR-11 – ADR-18), AZ-balanced static
   stability (164 / 210 tasks; 960 / 2,342 at 20×), RDS Proxy on all clusters, and a final cost of
   $67,437 → $1,121,644 / month (+4.1 % / +1.4 % for resilience). Expected ordering-path downtime
@@ -85,12 +86,12 @@ Key results so far:
 │   ├── src/group2_delivery4.md    # report source (includes the generated evidence)
 │   ├── diagrams/                  # prototype slice and revised regional cell (.dot/.svg)
 │   ├── cost/                      # final_model.py + capacity, scenario and cost CSVs
-│   └── evidence/                  # written by the prototype scripts; screenshots/ ; local/
+│   └── evidence/                  # floci/ (emulator run used in the reports) ; local/ (tests) ; AWS runs at the top level
 ├── final_delivery/                # Final Integrated Project — see final_delivery/README.md
 │   ├── group2_final_delivery.pdf  # comprehensive final report (D1–D4 integrated)
 │   ├── group2_paper.pdf · group2_poster.pdf · group2_presentation.pdf
 │   └── src/ · diagrams/ · traceability/ · defense/
-├── prototype/                     # AWS Academy vertical slice — see prototype/README.md
+├── prototype/                     # vertical slice for AWS Academy or Floci (floci/) — see prototype/README.md
 │   ├── infrastructure/            # Terraform
 │   ├── src/                       # S-06 order service, S-08 merchant worker
 │   ├── client/                    # demo, load test, availability probe
@@ -124,7 +125,14 @@ cd prototype                  # prototype/ after the final rename
 ./run_all.sh                  # setup → demo → load test → drills A/B/C → evidence zip → teardown (≈ 45–60 min)
 ```
 
-Requirements: an active AWS Academy Learner Lab session and a Linux shell with AWS CLI v2 and Python 3
+Without an AWS account, on the Floci emulator (Docker, AWS CLI v2, Terraform, Python 3):
+
+```sh
+docker compose -f prototype/floci/docker-compose.yml up -d
+cd prototype && ./floci/run_floci.sh     # same campaign; evidence in delivery_4/evidence/floci/
+```
+
+For `run_all.sh`: an active AWS Academy Learner Lab session and a Linux shell with AWS CLI v2 and Python 3
 (AWS CloudShell or the Learner Lab terminal; `setup.sh` installs Terraform there). Step-by-step
 instructions, single-step scripts and troubleshooting: [prototype/README.md](prototype/README.md).
 

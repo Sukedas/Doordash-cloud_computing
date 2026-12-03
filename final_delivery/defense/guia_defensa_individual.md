@@ -132,7 +132,22 @@ Unos $0.04–0.05/h (RDS `db.t3.micro` más los endpoints). `teardown.sh` destru
 Que la Lambda devuelve a SQS solo los mensajes que fallaron del lote, no todo el lote. Tras 5 recepciones el mensaje va a la DLQ, se corrige el problema y se hace redrive con `start-message-move-task`. → ADR-18.
 
 **40. ¿Qué limitaciones tiene el slice?**
-Usa Lambda y no Fargate; la base de datos es Single-AZ; no se puede apagar una AZ; los colaboradores C3, C4 y C5 son stubs; no cubre la logística (dispatch y tracking). → Informe §13.1.
+Usa Lambda y no Fargate; la base de datos es Single-AZ; no se puede apagar una AZ; los colaboradores C3, C4 y C5 son stubs; no cubre la logística (dispatch y tracking); y la campaña de evidencia corrió en el emulador Floci, no en AWS. → Informe §13.1.
+
+**40a. ¿Dónde corrieron el prototipo? ¿Qué es Floci?**
+En **Floci 2.6.0**, un emulador de AWS de código abierto (licencia MIT) que escucha en `localhost:4566`. Ejecuta **cada Lambda como un contenedor Docker real** y la instancia RDS como **un contenedor PostgreSQL 16 real** con almacenamiento persistente, y emula API Gateway v2, SQS (mappings, visibilidad, DLQ, redrive), DynamoDB, EventBridge y CloudWatch. Se usó **el mismo Terraform** cambiando solo el endpoint del provider (variable `aws_endpoint`) y los mismos scripts (`floci/run_floci.sh`). La evidencia está en `delivery_4/evidence/floci/`.
+
+**40b. ¿Entonces los números del emulador valen como números de AWS?**
+No, y hay que decirlo así. Floci valida **comportamiento**: códigos de estado, timeouts, reentregas, DLQ y redrive, y la integridad de los datos (0 órdenes perdidas, 0 cobros dobles). **No** reproduce la latencia de AWS, las AZ físicas, el failover Multi-AZ ni RDS Proxy. Por eso los ≈ 40 s de failover, los 60–120 s sin Proxy y las p95 de 1.20–1.54 s siguen siendo **estimaciones del modelo**. Los mismos scripts corren sin cambios en el Learner Lab con `run_all.sh`.
+
+**40c. ¿Qué resultados dio la corrida en Floci?**
+Demo completo: 201, replay, 409, 402 sin orden, `CONFIRMED` en 4.6 s y `CANCELLED` + VOID en 4.1 s. Carga: 300 checkouts con 8 clientes, **0 errores**, p50 148 ms / p95 207 ms; la p99 de 3.99 s son *cold starts* (7 entornos nuevos). Escenario A: 22 fallos (19 × 500 y 3 timeouts), **22/22 recuperados**; DLQ con 5 recepciones y redrive en ≤ 10 s; backlog drenado en 49 s. Escenario B: 2 × 503 en 1 s, 2/2 recuperados. Escenario C (reboot + partición de 180 s): **353 × 503 durante 177.6 s, 353/353 recuperados** con la misma clave. En total **2 762 órdenes, 0 perdidas, 0 intents duplicados**.
+
+**40d. ¿Cómo simularon la partición de red y la caída de AZ si Floci no tiene AZ?**
+Floci no aplica los security groups, así que la partición del Escenario C se reprodujo con `docker pause` del contenedor de la base de datos: las conexiones TCP quedan colgadas igual que en una ruta bloqueada. En el Escenario B, mover las Lambdas a una subred es solo de plano de control en el emulador; lo que sí se mide es el reboot de la base de datos (Floci recrea el contenedor sobre el mismo almacenamiento).
+
+**40e. ¿Qué cambió en el código por la simulación?**
+Tres hallazgos nuevos: **F9** — la mitad de los mensajes de la cola del comercio eran eventos que el worker ignora (`OrderConfirmed`/`OrderCancelled`); ahora el outbox enruta por tipo: `OrderCreated` a `merchant-orders` y los eventos terminales a una nueva cola `order-events` (sustituto del tópico `order.events` del D3). **F10** — después de un pico, el tiempo de convergencia es backlog ÷ throughput del consumidor; hay que dimensionar la concurrencia del consumidor para el pico y cada timeout debe ser menor que el de quien llama por más que un cold start. **F11** — en el emulador solo dispararon las alarmas basadas en SQS; se añadió en Terraform un *log metric filter* sobre `database_unavailable` con su alarma, y se verificó que pasa a `ALARM`.
 
 ## E. Resiliencia
 
@@ -215,13 +230,13 @@ Con Savings Plans para la base estable de Fargate y RDS, muestreando los puntos 
 ## G. Proceso, lecciones y preguntas "trampa"
 
 **62. ¿Qué aprendieron que no se veía en los documentos?**
-Los hallazgos F1–F8. Los más importantes son el outbox sin relay, las autorizaciones huérfanas, los eventos invertidos, los health checks en cascada y que dos tareas por región no son alta disponibilidad en 3 AZ.
+Los hallazgos F1–F8 del prototipo y F9–F11 de correrlo en el emulador. Los más importantes son el outbox sin relay, las autorizaciones huérfanas, los eventos invertidos, los health checks en cascada y que dos tareas por región no son alta disponibilidad en 3 AZ.
 
 **63. ¿Qué harían distinto?**
 Definir el contrato de reintentos e idempotencia en el D2, dimensionar por AZ desde el D3, especificar el comportamiento ante fallas por endpoint y construir el prototipo antes.
 
 **64. ¿El prototipo demuestra que el sistema completo soporta 51.6 M req/h?**
-No. El slice valida la *lógica* y los *contratos* (transacción, outbox, idempotencia, manejo de fallas) en AWS real. La capacidad a escala es un *análisis* del modelo, con supuestos de capacidad por tarea que hay que medir en Fargate. Hay que decirlo con honestidad: es una limitación documentada.
+No. El slice valida la *lógica* y los *contratos* (transacción, outbox, idempotencia, manejo de fallas) desplegados con su Terraform en el emulador Floci. La capacidad a escala es un *análisis* del modelo, con supuestos de capacidad por tarea que hay que medir en Fargate. Hay que decirlo con honestidad: es una limitación documentada.
 
 **65. Si el profesor pregunta "¿y si se cae toda la región?"**
 Route 53 deja de enrutar a esa región por health checks y las otras tres siguen activas (activo-activo). El objetivo es RTO ≤ 15 min (NFR-12). El D3 fija para la conmutación regional un RTO ≤ 15 min con un RPO de replicación de eventos de unos pocos segundos (la replicación entre regiones es asíncrona: archivo de eventos en S3 con CRR y copias de AWS Backup). Es el único caso en que el RPO no es 0, y es un evento mucho más raro que A, B o C. Ojo: esta parte es diseño, no se probó en el lab.
@@ -256,4 +271,5 @@ La IaC es Terraform en `prototype/infrastructure/`. El CI es GitHub Actions (`.g
 | Código del flujo | `prototype/src/order_service/handlers.py`, `schema.sql`, `prototype/src/merchant_worker/handler.py` |
 | Infraestructura | `prototype/infrastructure/*.tf` |
 | Drills | `prototype/chaos/scenario_a.sh`, `scenario_b.sh`, `scenario_c.sh` |
-| Evidencia | `delivery_4/evidence/` |
+| Evidencia | `delivery_4/evidence/floci/` (corrida en Floci) · `delivery_4/evidence/local/` (tests) |
+| Emulador | `prototype/floci/README.md`, `docker-compose.yml`, `run_floci.sh` |

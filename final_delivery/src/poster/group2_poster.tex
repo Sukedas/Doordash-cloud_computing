@@ -89,9 +89,9 @@ The cloud provider appears only in Delivery 3; Delivery 4 builds a thin slice, b
 \textbf{Cloud.} Four active Regions (us-east-1 45 \%, us-west-2 30 \%, ca-central-1 10 \%, sa-east-1 15 \%), each a 3-AZ cell: API Gateway · ALB/NLB · ECS Fargate · RDS PostgreSQL Multi-AZ + RDS Proxy · DynamoDB · ElastiCache · OpenSearch · MSK · SQS/SNS · EventBridge. No synchronous cross-Region call.
 }
 
-\block{4 · Prototype on AWS Academy}{
+\block{4 · Prototype: built for AWS Academy, run on Floci}{
 \begin{center}\includegraphics[width=0.98\linewidth]{prototype_slice.pdf}\end{center}
-Order placement end to end: API Gateway $\rightarrow$ Lambda S-06 $\rightarrow$ \textbf{one PostgreSQL transaction} (idempotency key + order + history + outbox) $\rightarrow$ SQS $\rightarrow$ S-08 worker $\rightarrow$ DynamoDB $\rightarrow$ state machine. Terraform + \texttt{setup.sh}; \textbf{10/10 automated tests}; drill scripts for every failure scenario; $\approx$\$0.05/hour.
+Order placement end to end: API Gateway $\rightarrow$ Lambda S-06 $\rightarrow$ \textbf{one PostgreSQL transaction} (idempotency key + order + history + outbox) $\rightarrow$ SQS $\rightarrow$ S-08 worker $\rightarrow$ DynamoDB $\rightarrow$ state machine. Terraform + \texttt{setup.sh}; \textbf{10/10 automated tests}; drill scripts for every failure scenario. The whole campaign ran on the \textbf{Floci} AWS emulator (Lambda and PostgreSQL as real containers, same Terraform): \textbf{2,762 orders, 377 failed first attempts all recovered with the same key, 0 lost, 0 duplicate payments}. Floci validates behaviour, not AWS latency or failover time.
 }
 
 \column{0.5}
@@ -104,6 +104,9 @@ F3 & Events duplicated and reversed & state-machine-safe consumers\\
 F4 & DB-aware health checks cascade & liveness $\neq$ readiness\\
 F5 & ``2 tasks per Region'' saturates after an AZ loss & AZ-balanced static stability\\
 F6 & Retries create duplicates & ids = uuid5(idempotency key)\\
+F9 & Worker flooded with events it ignores & route events by type\\
+F10 & Burst convergence = backlog $\div$ throughput & size consumers for bursts\\
+F11 & Metric alarms silent on the emulator & log-based second detector\\
 \end{tabular}
 
 \vspace{0.3em}
@@ -120,6 +123,7 @@ Detect & ALB 5 s $\times$ 2 = 10 s & ALB 10 s · RDS automatic & 3 s timeout · 
 Recover & ECS $\approx$2 min & writes $\approx$40 s (Proxy) & failover $\approx$40 s\\
 RPO & 0 & 0 & 0 (503, never queued)\\
 Users & $\approx$31 retried checkouts & p95 1.54 s for $\approx$5 min & checkout paused; reads work\\
+Floci drill & 22/22 recovered & 2/2 recovered & 353/353 recovered (178 s)\\
 \bottomrule
 \end{tabular}}
 \begin{center}\includegraphics[width=0.80\linewidth]{chart_az_loss_utilisation.pdf}\end{center}

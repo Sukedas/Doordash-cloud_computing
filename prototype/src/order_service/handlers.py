@@ -78,24 +78,40 @@ def _chaos(context) -> None:
         raise RuntimeError("chaos: execution environment crashed after commit")
 
 
+# Only OrderCreated has a consumer on the merchant queue (S-08). Every other order event goes to the
+# order-events queue, which stands in for the order.events topic of Delivery 3 (notifications, payment
+# void, analytics). Without this routing the Floci run showed half of the merchant-queue traffic being
+# events that S-08 acknowledges and ignores (Delivery 4, finding F9).
+MERCHANT_EVENT_TYPES = {"OrderCreated"}
+
+
+def _destination(event_type: str) -> str:
+    if event_type in MERCHANT_EVENT_TYPES:
+        return os.environ["MERCHANT_QUEUE_URL"]
+    return os.environ.get("ORDER_EVENTS_QUEUE_URL") or os.environ["MERCHANT_QUEUE_URL"]
+
+
 def publish(events: list[dict]) -> list[str]:
-    """Send events to the merchant queue; mark them published. Returns published event ids."""
+    """Send events to their queue; mark them published. Returns published event ids."""
     if not events:
         return []
-    queue_url = os.environ["MERCHANT_QUEUE_URL"]
+    by_queue: dict[str, list[dict]] = {}
+    for ev in events:
+        by_queue.setdefault(_destination(ev["event_type"]), []).append(ev)
     sent: list[str] = []
-    for i in range(0, len(events), 10):
-        chunk = events[i:i + 10]
-        try:
-            resp = _sqs_client().send_message_batch(QueueUrl=queue_url, Entries=[{
-                "Id": str(n),
-                "MessageBody": json.dumps(ev),
-                "MessageAttributes": {"event_type": {"DataType": "String", "StringValue": ev["event_type"]}},
-            } for n, ev in enumerate(chunk)])
-        except Exception as exc:  # noqa: BLE001 - the relay will retry
-            log("WARN", "publish_failed", error=str(exc), count=len(chunk))
-            continue
-        sent += [chunk[int(s["Id"])]["event_id"] for s in resp.get("Successful", [])]
+    for queue_url, queued in by_queue.items():
+        for i in range(0, len(queued), 10):
+            chunk = queued[i:i + 10]
+            try:
+                resp = _sqs_client().send_message_batch(QueueUrl=queue_url, Entries=[{
+                    "Id": str(n),
+                    "MessageBody": json.dumps(ev),
+                    "MessageAttributes": {"event_type": {"DataType": "String", "StringValue": ev["event_type"]}},
+                } for n, ev in enumerate(chunk)])
+            except Exception as exc:  # noqa: BLE001 - the relay will retry
+                log("WARN", "publish_failed", error=str(exc), count=len(chunk))
+                continue
+            sent += [chunk[int(s["Id"])]["event_id"] for s in resp.get("Successful", [])]
     if sent:
         try:
             with db.transaction() as con:

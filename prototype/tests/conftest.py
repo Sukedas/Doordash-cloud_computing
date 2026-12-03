@@ -41,12 +41,14 @@ def aws():
         sqs = boto3.client("sqs")
         merchant = sqs.create_queue(QueueName="merchant-orders")["QueueUrl"]
         inbox = sqs.create_queue(QueueName="order-events-inbox")["QueueUrl"]
+        order_events = sqs.create_queue(QueueName="order-events")["QueueUrl"]
         ddb = boto3.client("dynamodb")
         ddb.create_table(TableName="transmissions", BillingMode="PAY_PER_REQUEST",
                          AttributeDefinitions=[{"AttributeName": "order_id", "AttributeType": "S"}],
                          KeySchema=[{"AttributeName": "order_id", "KeyType": "HASH"}])
-        os.environ.update(MERCHANT_QUEUE_URL=merchant, INBOX_QUEUE_URL=inbox, TRANSMISSION_TABLE="transmissions")
-        yield {"sqs": sqs, "merchant": merchant, "inbox": inbox}
+        os.environ.update(MERCHANT_QUEUE_URL=merchant, INBOX_QUEUE_URL=inbox, ORDER_EVENTS_QUEUE_URL=order_events,
+                          TRANSMISSION_TABLE="transmissions")
+        yield {"sqs": sqs, "merchant": merchant, "inbox": inbox, "order_events": order_events}
 
 
 @pytest.fixture()

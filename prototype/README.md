@@ -1,4 +1,4 @@
-# Prototype — "Place order" vertical slice on AWS Academy (Delivery 4)
+# Prototype — "Place order" vertical slice on AWS Academy or the Floci emulator (Delivery 4)
 
 Team 2 · DoorDash · Cloud Computing 2026-III
 
@@ -13,7 +13,8 @@ Client ──HTTPS──► Amazon API Gateway (HTTP API)               S-01 edg
                      │ 1 transaction: idempotency key + order + items + history + OUTBOX row
                      ├──────────► Amazon RDS for PostgreSQL 16   S-06 database (encrypted, private subnets)
                      │ best-effort publish (relay Lambda retries every minute)
-                     └──────────► Amazon SQS  dd-proto-merchant-orders  (+ DLQ, 5 receives)
+                     ├──────────► Amazon SQS  dd-proto-order-events  (OrderConfirmed/OrderCancelled, F9)
+                     └──────────► Amazon SQS  dd-proto-merchant-orders  (OrderCreated, + DLQ, 5 receives)
                                          │ event source mapping, partial batch failures
                                          ▼
                               Lambda dd-proto-merchant-worker              S-08 Merchant Integration
@@ -31,9 +32,11 @@ Client ──HTTPS──► Amazon API Gateway (HTTP API)               S-01 edg
 | `client/` | `demo_flow.py` (end-to-end), `load_test.py` (latency), `probe.py` (availability probe) — Python standard library only |
 | `chaos/` | Resilience drills for Scenarios A, B and C, and `collect_evidence.sh` |
 | `tests/` | `pytest` suite (real PostgreSQL + moto) and `local_stack.py` (runs the slice locally without AWS) |
-| `setup.sh` / `teardown.sh` | Provision / destroy everything |
+| `setup.sh` / `teardown.sh` | Provision / destroy everything (Floci mode when `AWS_ENDPOINT_URL` is set) |
+| `floci/` | Run the same slice on the Floci AWS emulator: `docker-compose.yml`, `run_floci.sh`, README with the fidelity table |
 
-Every script writes its evidence to `delivery_4/evidence/`; rebuilding the report
+Every script writes its evidence to `delivery_4/evidence/` (`delivery_4/evidence/floci/` when run through
+`floci/run_floci.sh`); rebuilding the report
 (`cd tools && npm run build -- delivery_4`) inserts that evidence into `group2_delivery4.pdf`.
 
 ## 0. Fastest path — everything in one command from AWS CloudShell
@@ -148,6 +151,16 @@ RDS keeps consuming the lab budget while the lab is stopped. If the session expi
 again, refresh the credentials and run `./teardown.sh`.
 
 ## 6. Run it locally (no AWS)
+
+**Full deployment on the Floci emulator** (Docker; same Terraform, real Lambda and PostgreSQL containers) —
+this is how the evidence in `delivery_4/evidence/floci/` was produced. See [`floci/README.md`](floci/README.md):
+
+```bash
+docker compose -f floci/docker-compose.yml up -d
+./floci/run_floci.sh            # setup + demo + load test + drills A, B, C (≈ 30 min)
+```
+
+**Handlers only, in-process** (no Docker for the AWS side):
 
 ```bash
 pip install pg8000 "moto[sqs,dynamodb]" boto3 pytest

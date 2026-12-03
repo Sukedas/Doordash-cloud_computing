@@ -110,6 +110,35 @@ resource "aws_cloudwatch_metric_alarm" "db_unavailable" {
   ok_actions          = local.alarm_actions
 }
 
+# Second, independent detector for Scenario C (finding F11): count the structured log events themselves,
+# so detection does not depend on the EMF metric pipeline alone.
+resource "aws_cloudwatch_log_metric_filter" "db_unavailable_logs" {
+  name           = "${var.project}-db-unavailable-logs"
+  log_group_name = aws_cloudwatch_log_group.order["order-api"].name
+  pattern        = "{ $.event = \"database_unavailable\" }"
+  metric_transformation {
+    name          = "DbUnavailableLogEvents"
+    namespace     = "DoorDashProto"
+    value         = "1"
+    default_value = "0"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "db_unavailable_logs" {
+  alarm_name          = "${var.project}-db-unavailable-logs"
+  alarm_description   = "database_unavailable log events from order-api (log-based twin of db-unavailable)"
+  namespace           = "DoorDashProto"
+  metric_name         = "DbUnavailableLogEvents"
+  statistic           = "Sum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+}
+
 resource "aws_cloudwatch_metric_alarm" "outbox_backlog" {
   alarm_name          = "${var.project}-outbox-backlog"
   alarm_description   = "Unpublished outbox rows (relay or SQS endpoint problem)"

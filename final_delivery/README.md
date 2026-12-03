@@ -10,7 +10,7 @@ documents. The implementation is in [`../prototype/`](../prototype/) and the ear
 | File | What it is |
 |---|---|
 | [`group2_final_delivery.pdf`](group2_final_delivery.pdf) | **Final Integrated Project Report**: requirements → final software and cloud architecture → prototype and evidence → resilience → quantitative analysis → cost → end-to-end traceability → lessons |
-| [`group2_paper.pdf`](group2_paper.pdf) | 4-page IEEE conference paper, written on the course template (`PaperTemplate.zip`) |
+| [`group2_paper.pdf`](group2_paper.pdf) | 5-page IEEE conference paper, written on the course template (`PaperTemplate.zip`) |
 | [`group2_poster.pdf`](group2_poster.pdf) | A0 portrait poster |
 | [`group2_presentation.pdf`](group2_presentation.pdf) | 18-slide, 16:9 deck for the final presentation (≈ 15 min) |
 | `src/report/` | Report source (Markdown), built by `tools/build.mjs` (`npm run build -- final`) |
@@ -27,5 +27,6 @@ bash tools/build_latex.sh                                     # paper, poster, s
 python final_delivery/diagrams/make_charts.py .               # charts (matplotlib), from the repository root
 ```
 
-Sections 7 and 8 of the report embed the AWS Academy evidence that `prototype/run_all.sh` writes to
-`delivery_4/evidence/`. Rebuild the report after every lab run.
+Sections 7 and 8 of the report embed the evidence of the campaign run on the **Floci** AWS emulator
+(`prototype/floci/run_floci.sh` → `delivery_4/evidence/floci/`), labelled as emulator measurements. The same scripts
+write to `delivery_4/evidence/` in AWS Academy (`prototype/run_all.sh`). Rebuild the report after every run.

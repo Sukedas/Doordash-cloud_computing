@@ -80,8 +80,10 @@ def test_full_async_flow_confirmed_and_duplicates(svc, worker, aws):
     assert {json.loads(m["body"])["event_id"] for m in again} == {json.loads(m["body"])["event_id"] for m in inbox}
     svc.events_handler({"Records": again}, Ctx())
     assert svc.admin_handler({"action": "stats"})["orders_by_status"] == {"CONFIRMED": 1}
-    # OrderConfirmed went through the outbox to the merchant queue and is ignored by the worker.
-    confirmed = drain(aws["sqs"], aws["merchant"])
+    # OrderConfirmed went through the outbox to the order-events queue, not to the merchant queue (F9);
+    # if a legacy deployment still delivers it to S-08, the worker acknowledges and ignores it.
+    assert drain(aws["sqs"], aws["merchant"]) == []
+    confirmed = drain(aws["sqs"], aws["order_events"])
     assert [json.loads(m["body"])["event_type"] for m in confirmed] == ["OrderConfirmed"]
     assert worker.handler({"Records": confirmed}, Ctx()) == {"batchItemFailures": []}
 
@@ -92,7 +94,7 @@ def test_merchant_rejection_cancels_order(svc, worker, aws):
     svc.events_handler({"Records": drain(aws["sqs"], aws["inbox"])}, Ctx())
     _, _, order = api(svc, "GET", f"/v1/orders/{created['order_id']}", path_params={"orderId": created["order_id"]})
     assert order["status"] == "CANCELLED" and order["cancel_reason"] == "store_closed"
-    cancelled = json.loads(drain(aws["sqs"], aws["merchant"])[0]["body"])
+    cancelled = json.loads(drain(aws["sqs"], aws["order_events"])[0]["body"])
     assert cancelled["event_type"] == "OrderCancelled" and cancelled["payload"]["payment_action"] == "VOID"
 
 

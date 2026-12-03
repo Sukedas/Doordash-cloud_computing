@@ -15,16 +15,22 @@ the professor questions each member individually.
 | 8 | Nelson | 0:50 | Four independent active Regions sized by traffic; nothing synchronous crosses Regions. | 45/30/10/15 % |
 | 9 | Nelson | 0:50 | Per-Region floors were not HA across three AZs; we now size k tasks per AZ. | 118/164 → 164/210 tasks; ρ 1.125 → 0.806 |
 | 10 | Nelson | 0:40 | Compute scales by tasks; databases, connections, hot keys and quotas need explicit work. | 24 → 96 RDS clusters |
-| 11 | Edward | 1:20 | Walk one order through the 10 numbered steps of the slice. | 5 Lambdas, 2 queues + DLQs, ≈ $0.05/h |
-| 12 | Edward | 0:50 | Why Lambda and Terraform in the lab; what the 10 tests prove. | 10/10 pass |
-| 13 | Edward | 0:50 | Show the AWS evidence (live or screenshots); recovery of rejected orders. | 61/61 recovered, 0 duplicates |
+| 11 | Edward | 1:20 | Walk one order through the 10 numbered steps of the slice; the same Terraform deploys to AWS Academy or to the Floci emulator. | 5 Lambdas, 2 queues + DLQs + `order-events`, ≈ $0.05/h in AWS |
+| 12 | Edward | 0:50 | Why Lambda and Terraform in the lab; what the 10 tests prove. | 10/10 pass (re-run after F9) |
+| 13 | Edward | 0:50 | The slice ran on Floci: what it proves (behaviour, integrity) and what it does not (AWS latency, failover time). | 300 req 0 errors, p95 207 ms; 22/22 · 2/2 · 353/353 recovered; 2,762 orders, 0 lost, 0 duplicates |
 | 14 | Julián | 1:30 | Five dimensions per scenario; RPO 0 in all three. | 10 s detection, ≈ 2 min, ≈ 40 s, 31 retries |
 | 15 | Julián | 1:00 | All load levels within target; only the AZ case exceeds p95 briefly; error budget 17.8 → 4.4 min. | 1.20 / 1.23 / 1.26 / 1.48 / 1.54 s |
 | 16 | Nelson | 0:50 | Resilience costs 4.1 %; Multi-AZ is mandatory; Proxy is the best ratio. | $67,437 / $1,121,644; +$2,636 |
-| 17 | Julián | 0:50 | Eight findings the documents did not show; what we would do differently. | F1–F8 |
+| 17 | Julián | 0:50 | Eight findings from building and breaking the slice, three more from running it on the emulator; what we would do differently. | F1–F8, F9–F11 |
 | 18 | Julián | 0:40 | Yes, with the revisions; lessons; next steps; questions. | — |
 
-## Demo option (if the lab is available)
+## Demo option (Floci on a laptop, or the lab if available)
+
+Floci (no AWS account): before the talk `docker compose -f prototype/floci/docker-compose.yml up -d` and
+`cd prototype && AWS_ENDPOINT_URL=http://localhost:4566 ./setup.sh` (≈ 3 min); during slide 13
+`AWS_ENDPOINT_URL=http://localhost:4566 python3 client/demo_flow.py`. State clearly that it is an emulator.
+
+AWS Academy:
 
 1. Before the talk: start the Learner Lab, `cd prototype && ./setup.sh` (≈ 10 min).
 2. During slide 13: `python3 client/demo_flow.py` — shows 201, the SQS message, the DynamoDB item and `CONFIRMED`.

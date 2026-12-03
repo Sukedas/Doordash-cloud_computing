@@ -172,7 +172,7 @@ compensation: void, cancel, release, notify
 \column{0.49\textwidth}
 \footnotesize\textbf{Delivery 4 — from building and breaking it}\\[0.2em]
 \begin{tabular}{@{}lp{0.82\linewidth}@{}}
-11 & Serverless slice on AWS Academy\\
+11 & Serverless slice (AWS Academy design; run on Floci)\\
 12 & Mandatory idempotency keys, deterministic ids\\
 13 & Outbox: publish + scheduled relay\\
 14 & Fail fast (503 + Retry-After), client retry\\
@@ -238,8 +238,8 @@ Average / peak & 118 / 164 & \textbf{164 / 210}\\
 % 11
 \begin{frame}{Prototype: the place-order vertical slice \who{Edward}}
 \centering
-\includegraphics[width=0.98\textwidth]{prototype_slice.pdf}\\[0.2em]
-\footnotesize\color{muted} AWS Academy Learner Lab · us-east-1 · Terraform + \texttt{setup.sh} · $\approx$\$0.05/hour · \texttt{run\_all.sh} = setup $\rightarrow$ demo $\rightarrow$ load test $\rightarrow$ drills $\rightarrow$ evidence $\rightarrow$ teardown
+\includegraphics[height=0.70\textheight]{prototype_slice.pdf}\\[0.2em]
+\footnotesize\color{muted} Same Terraform for AWS Academy ($\approx$\$0.05/hour, \texttt{run\_all.sh}) and for the \textbf{Floci} AWS emulator (\texttt{floci/run\_floci.sh}): Lambda functions and PostgreSQL run as real containers
 \end{frame}
 
 % 12
@@ -271,21 +271,21 @@ Average / peak & 118 / 164 & \textbf{164 / 210}\\
 \end{frame}
 
 % 13
-\begin{frame}{Evidence from AWS Academy \who{Edward}}
+\begin{frame}{Evidence: the slice deployed on the Floci emulator \who{Edward}}
 \begin{columns}[T]
-\column{0.5\textwidth}
+\column{0.52\textwidth}
 \small
-\textbf{End-to-end flow} (\texttt{demo\_flow.py})\\
-POST /v1/orders $\rightarrow$ 201 $\rightarrow$ SQS $\rightarrow$ worker $\rightarrow$ DynamoDB $\rightarrow$ CONFIRMED in GET /v1/orders/\{id\}\\[0.6em]
-\textbf{Load test} (\texttt{load\_test.py}): p50 / p95 / p99 of the slice — \textit{see report §7.2}\\[0.6em]
-\textbf{Local emulation, DB stopped 30 s:}\\ \textbf{61 / 61} rejected checkouts recovered with their original keys, \textbf{0} duplicate payment intents
-\column{0.47\textwidth}
-\begin{block}{Show live or from screenshots}
+\textbf{End to end:} 201 · replay · 409 · 402 · CONFIRMED in 4.6 s · CANCELLED + VOID in 4.1 s\\[0.4em]
+\textbf{Load:} 300 checkouts, 8 clients, \textbf{0 errors}, p50 / p95 \textbf{148 / 207 ms}; p99 3.99 s = cold starts\\[0.4em]
+\textbf{Drills:} A 22/22 · B 2/2 · C \textbf{353/353} failed first attempts recovered with the same key\\[0.4em]
+\textbf{2,762 orders · 0 lost · 0 duplicate payment intents}
+\column{0.45\textwidth}
+\begin{block}{Read it correctly}
 \footnotesize
-API Gateway routes · Lambda functions · RDS instance · SQS queues + DLQ · DynamoDB items · CloudWatch dashboard and alarms · probe output of Scenario C
+Floci validates \textbf{behaviour}: status codes, timeouts, redelivery, DLQ redrive, integrity.\\[0.2em]
+It does \textbf{not} reproduce AWS latency, physical AZs, Multi-AZ failover or RDS Proxy: those stay model estimates.\\[0.2em]
+Evidence: \texttt{delivery\_4/evidence/floci/}
 \end{block}
-\vspace{0.3em}
-{\footnotesize\color{muted} Replace this slide's placeholders with the measured values from \texttt{delivery\_4/evidence/02\_load\_test.md} and \texttt{05\_scenario\_c.md}.}
 \end{columns}
 \end{frame}
 
@@ -301,7 +301,8 @@ Failover & ALB stops routing & ALB, RDS standby, Redis, MSK, ECS — all automat
 Recovery & ECS replaces task, \textbf{$\approx$2 min} & writes back in \textbf{$\approx$40 s}; tasks 1–5 min & failover \textbf{$\approx$40 s}; partition = its duration\\
 Data loss & \textbf{0} & \textbf{0} (cache $\approx$1 s, rebuildable) & \textbf{0} — 503, never queued\\
 Users & $\approx$31 checkouts retried once & one Region: p95 1.54 s $\approx$5 min & checkout paused; browse, tracking work\\
-Drill & crash/hang injection, DLQ redrive & functions moved out of the AZ + DB failover & reboot + revoked SG rule, then verify\\
+Drill & crash/hang injection, DLQ redrive & functions moved out of the AZ + DB failover & reboot + 180 s partition, then verify\\
+On Floci & 22/22 recovered, 0 lost & 2 $\times$ 503 in 1 s, 2/2 recovered & 353 $\times$ 503 in 178 s, 353/353 recovered\\
 \bottomrule
 \end{tabular}
 \end{frame}
@@ -362,8 +363,8 @@ Best ratio: \textbf{RDS Proxy} saves $\approx$8 min/month for \$526
 
 % 17
 \begin{frame}{Lessons learned: what the prototype revealed \who{Julián}}
-\footnotesize
-\begin{tabular}{@{}lp{0.42\textwidth}p{0.42\textwidth}@{}}
+\scriptsize
+\begin{tabular}{@{}lp{0.42\textwidth}p{0.45\textwidth}@{}}
 \toprule
  & Finding & Change\\
 \midrule
@@ -375,9 +376,13 @@ F5 & ``2 tasks per Region'' is not HA across 3 AZs & AZ-balanced static stabilit
 F6 & Retries create duplicates & deterministic ids (ADR-12)\\
 F7 & Lab constraints shape the prototype & Lambda + Terraform; Multi-AZ gap made concrete\\
 F8 & Small modelling errors propagate & scripted models regenerate every table\\
+\midrule
+F9 & Half of the worker's messages were events it ignores & route events by type (\texttt{order-events} queue)\\
+F10 & Burst convergence = backlog $\div$ consumer throughput & size consumers for bursts; timeout budget\\
+F11 & Metric alarms silent on the emulator & log-based alarm as a second detector\\
 \bottomrule
-\end{tabular}\\[0.5em]
-\textbf{What we would do differently:} retry contract in Delivery 2 · per-AZ sizing in Delivery 3 · prototype earlier
+\end{tabular}\\[0.4em]
+\footnotesize\textbf{What we would do differently:} retry contract in Delivery 2 · per-AZ sizing in Delivery 3 · prototype earlier
 \end{frame}
 
 % 18
@@ -388,7 +393,7 @@ F8 & Small modelling errors propagate & scripted models regenerate every table\\
 \begin{itemize}
 \item A thin slice, deliberately broken, found more flaws than any document review
 \item Deterministic identifiers are the cheapest resilience mechanism
-\item Next: calibrate per-task capacities on Fargate · fault injection in a full account · logistics slice
+\item Next: same campaign in AWS · calibrate per-task capacities on Fargate · fault injection · logistics slice
 \end{itemize}
 \end{minipage}\\[1em]
 {\Large\bfseries Thank you — questions?}\\[0.3em]

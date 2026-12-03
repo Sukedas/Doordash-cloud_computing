@@ -16,10 +16,14 @@ export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION"
 cd "$HERE/infrastructure"
 [ -d "$HERE/build/order_service" ] || { echo "build/ missing: run ./setup.sh --plan first to rebuild packages"; exit 1; }
 export PATH="$HOME/bin:$PATH"
-terraform init -input=false >/dev/null
+TF="$(command -v terraform || command -v tofu)"
+TF_VARS=(-var "region=$REGION" -var "build_dir=$HERE/build")
+# Floci mode (AWS_ENDPOINT_URL set): destroy on the emulator, not in AWS.
+[ -n "${AWS_ENDPOINT_URL:-}" ] && TF_VARS+=(-var "aws_endpoint=$AWS_ENDPOINT_URL" -var "db_ssl=${FLOCI_DB_SSL:-disable}")
+"$TF" init -input=false >/dev/null
 # Make sure no chaos setting survives (it would not block destroy, but keeps the state clean).
-aws lambda delete-function-concurrency --function-name "$(terraform output -json functions | "$PY" -c 'import json,sys;print(json.load(sys.stdin)["merchant-worker"])')" 2>/dev/null || true
+aws lambda delete-function-concurrency --function-name "$("$TF" output -json functions | "$PY" -c 'import json,sys;print(json.load(sys.stdin)["merchant-worker"])')" 2>/dev/null || true
 echo "Destroying... Lambda VPC network interfaces can take 10-20 minutes to be released."
-terraform destroy -input=false -auto-approve -var "region=$REGION" -var "build_dir=$HERE/build"
+"$TF" destroy -input=false -auto-approve "${TF_VARS[@]}"
 rm -f "$HERE/client/outputs.json"
 echo "All prototype resources destroyed."

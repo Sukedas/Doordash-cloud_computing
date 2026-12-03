@@ -5,6 +5,7 @@ Usage: python client/load_test.py [--requests 300] [--concurrency 8]
 Keep concurrency <= 10: Learner Lab accounts have a low Lambda concurrency quota.
 """
 import argparse
+import os
 import csv
 import random
 import time
@@ -68,6 +69,10 @@ def main():
     if comp:
         rows.append(["Async completion 201 → CONFIRMED (sampled)", comp["n"], comp["p50"], comp["p95"],
                      comp["p99"], comp["max"]])
+    emulated = bool(os.environ.get("AWS_ENDPOINT_URL")) or "localhost" in base or "127.0.0.1" in base
+    path_note = ("on the Floci emulator over loopback (no Internet or cross-AZ hops: a lower bound, not an AWS "
+                 "latency; the SQS poller drains one batch per second)" if emulated
+                 else "includes the Internet round trip to API Gateway")
     body = f"""
 - Requests: **{args.requests}**, client concurrency **{args.concurrency}**, duration **{duration:.1f} s**,
   throughput **{args.requests / duration:.1f} req/s** (≈ {args.requests / duration * 3600:,.0f} req/h).
@@ -77,7 +82,7 @@ def main():
 
 {md_table(["Measurement", "n", "p50 ms", "p95 ms", "p99 ms", "max ms"], rows)}
 
-Checkout latency is measured at the client (includes the Internet round trip to API Gateway); the payment stub
+Checkout latency is measured at the client ({path_note}); the payment stub
 adds a fixed 120 ms that stands in for the external authorization hop (C5). Asynchronous completion uses the
 server-side state-history timestamps (CREATED → CONFIRMED), i.e. outbox publish + SQS + S-08 + inbox + S-06.
 """
