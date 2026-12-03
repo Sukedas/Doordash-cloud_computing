@@ -1,20 +1,20 @@
-Probe: one checkout every 0.5 s for 510 s (1019 requests, single attempt each).
+Probe: one checkout every 0.5 s for 510 s (1020 requests, single attempt each).
 
-- First-attempt status codes: `201`×675, `503`×344
-- Client-observed failure window: **176.7 s**
-  (first failure t+34.1 s, last failure t+210.2 s)
-- Successful checkout latency: p50 **174 ms**, p95 **196 ms**, max 5446 ms
-- Failed checkouts recovered by client retry with the same key: **344 / 344**
-  (recovery time p50 0.2 s, max 2.7 s)
-- Data check (admin `verify`): **None / 1019** acknowledged orders present in RDS,
-  missing **None**, duplicate payment intents **None**
+- First-attempt status codes: `201`×673, `503`×347
+- Client-observed failure window: **178.2 s**
+  (first failure t+33.5 s, last failure t+211.2 s)
+- Successful checkout latency: p50 **175 ms**, p95 **198 ms**, max 5626 ms
+- Failed checkouts recovered by client retry with the same key: **347 / 347**
+  (recovery time p50 0.2 s, max 2.8 s)
+- Data check (admin `verify`): **1020 / 1020** acknowledged orders present in RDS,
+  missing **0**, duplicate payment intents **0**
 
 | Window | 201 | errors | success |
 |---|---|---|---|
 |    0-10   s | 20 | 0 | 100 % |
 |   10-20   s | 20 | 0 | 100 % |
 |   20-30   s | 20 | 0 | 100 % |
-|   30-40   s | 17 | 3 | 85 % |
+|   30-40   s | 16 | 4 | 80 % |
 |   40-50   s | 0 | 20 | 0 % |
 |   50-60   s | 0 | 20 | 0 % |
 |   60-70   s | 0 | 20 | 0 % |
@@ -32,7 +32,7 @@ Probe: one checkout every 0.5 s for 510 s (1019 requests, single attempt each).
 |  180-190  s | 0 | 20 | 0 % |
 |  190-200  s | 0 | 20 | 0 % |
 |  200-210  s | 0 | 20 | 0 % |
-|  210-220  s | 19 | 1 | 95 % |
+|  210-220  s | 17 | 3 | 85 % |
 |  220-230  s | 20 | 0 | 100 % |
 |  230-240  s | 20 | 0 | 100 % |
 |  240-250  s | 20 | 0 | 100 % |
@@ -61,4 +61,4 @@ Probe: one checkout every 0.5 s for 510 s (1019 requests, single attempt each).
 |  470-480  s | 20 | 0 | 100 % |
 |  480-490  s | 20 | 0 | 100 % |
 |  490-500  s | 20 | 0 | 100 % |
-|  500-510  s | 19 | 0 | 100 % |
+|  500-510  s | 20 | 0 | 100 % |

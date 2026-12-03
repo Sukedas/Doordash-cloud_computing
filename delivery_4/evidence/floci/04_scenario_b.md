@@ -1,17 +1,17 @@
 #### Evidence 4 — Scenario B drill (AZ evacuation)
 
-_Captured 2026-12-03 17:12 UTC._
+_Captured 2026-12-03 17:36 UTC._
 
-Probe: one checkout every 0.5 s for 420 s (840 requests, single attempt each).
+Probe: one checkout every 0.5 s for 420 s (839 requests, single attempt each).
 
-- First-attempt status codes: `201`×837, `503`×3
-- Client-observed failure window: **1.5 s**
-  (first failure t+66.6 s, last failure t+67.6 s)
-- Successful checkout latency: p50 **173 ms**, p95 **191 ms**, max 5618 ms
-- Failed checkouts recovered by client retry with the same key: **3 / 3**
-  (recovery time p50 2.6 s, max 2.6 s)
-- Data check (admin `verify`): **None / 840** acknowledged orders present in RDS,
-  missing **None**, duplicate payment intents **None**
+- First-attempt status codes: `201`×835, `503`×4
+- Client-observed failure window: **2.0 s**
+  (first failure t+69.1 s, last failure t+70.6 s)
+- Successful checkout latency: p50 **175 ms**, p95 **198 ms**, max 5578 ms
+- Failed checkouts recovered by client retry with the same key: **4 / 4**
+  (recovery time p50 3.1 s, max 3.2 s)
+- Data check (admin `verify`): **839 / 839** acknowledged orders present in RDS,
+  missing **0**, duplicate payment intents **0**
 
 | Window | 201 | errors | success |
 |---|---|---|---|
@@ -21,8 +21,8 @@ Probe: one checkout every 0.5 s for 420 s (840 requests, single attempt each).
 |   30-40   s | 20 | 0 | 100 % |
 |   40-50   s | 20 | 0 | 100 % |
 |   50-60   s | 20 | 0 | 100 % |
-|   60-70   s | 17 | 3 | 85 % |
-|   70-80   s | 20 | 0 | 100 % |
+|   60-70   s | 18 | 2 | 90 % |
+|   70-80   s | 18 | 2 | 90 % |
 |   80-90   s | 20 | 0 | 100 % |
 |   90-100  s | 20 | 0 | 100 % |
 |  100-110  s | 20 | 0 | 100 % |
@@ -50,7 +50,7 @@ Probe: one checkout every 0.5 s for 420 s (840 requests, single attempt each).
 |  320-330  s | 20 | 0 | 100 % |
 |  330-340  s | 20 | 0 | 100 % |
 |  340-350  s | 20 | 0 | 100 % |
-|  350-360  s | 20 | 0 | 100 % |
+|  350-360  s | 19 | 0 | 100 % |
 |  360-370  s | 20 | 0 | 100 % |
 |  370-380  s | 20 | 0 | 100 % |
 |  380-390  s | 20 | 0 | 100 % |
@@ -59,14 +59,14 @@ Probe: one checkout every 0.5 s for 420 s (840 requests, single attempt each).
 |  410-420  s | 20 | 0 | 100 % |
 
 ```text
-[17:05:06] Failed AZ = us-east-1a (RDS primary, MultiAZ=False, standby=None); surviving AZ = us-east-1b
-[17:05:26] Step 1: evacuate compute from us-east-1a
-[17:05:51] Step 1 done: all in-VPC functions run only in us-east-1b
-[17:05:51]   (Floci: subnet placement is recorded by the Lambda API but has no network effect; the step checks that the re-configuration itself does not interrupt traffic)
-[17:06:11] Step 2: Single-AZ RDS — reboot to reproduce the outage of the database in the failed AZ
-[17:06:17]   RDS: available	us-east-1a	None	False
-[17:06:17] RDS available again after 2 s (control-plane view)
-[17:12:09] Step 3: AZ recovered -> rebalance functions across both AZs
-[17:12:26] Final RDS placement: available	us-east-1a	None	False
-[17:12:30] Stats: {"orders_by_status": {"CANCELLED": 1, "CONFIRMED": 1431}, "orders_total": 1432, "idempotency_keys": 1432, "duplicate_payment_intents": 0, "outbox_pending": 0, "outbox_published": 2864, "processed_events": 2864}
+[17:29:14] Failed AZ = us-east-1a (RDS primary, MultiAZ=False, standby=None); surviving AZ = us-east-1b
+[17:29:35] Step 1: evacuate compute from us-east-1a
+[17:30:02] Step 1 done: all in-VPC functions run only in us-east-1b
+[17:30:02]   (Floci: subnet placement is recorded by the Lambda API but has no network effect; the step checks that the re-configuration itself does not interrupt traffic)
+[17:30:22] Step 2: Single-AZ RDS — reboot to reproduce the outage of the database in the failed AZ
+[17:30:28]   RDS: available	us-east-1a	None	False
+[17:30:28] RDS available again after 2 s (control-plane view)
+[17:36:24] Step 3: AZ recovered -> rebalance functions across both AZs
+[17:36:43] Final RDS placement: available	us-east-1a	None	False
+[17:36:46] Stats: {"orders_by_status": {"CANCELLED": 1, "CONFIRMED": 3289}, "orders_total": 3290, "idempotency_keys": 3290, "duplicate_payment_intents": 0, "outbox_pending": 0, "outbox_published": 6580, "processed_events": 6580}
 ```
